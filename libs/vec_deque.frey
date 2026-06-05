@@ -1,0 +1,90 @@
+import "option";
+import "vec";
+
+let VecDeque = struct<$T> {
+    vec: Vec<Option<T>>,
+    head: Int,
+    len: Int,
+};
+
+let init = (vd: *VecDeque<$T>) {
+    let v: Vec<Option<T>>;
+    v.init();
+
+    let none: Option<T> = None;
+    let i = 0;
+    while i < 5 {
+        v.add(none);
+        i = i + 1;
+    }
+
+    *vd = VecDeque {
+        vec: v,
+        head: 0,
+        len: 0
+    };
+};
+
+let push_back = (v: *VecDeque<$T>, t: T) {
+    // We hit the capacity
+    if v.len == v.vec.len {
+        v.grow();
+    }
+    let idx = (v.head + v.len) % v.vec.len;
+    v.vec.set(idx, Some(t));
+    v.len = v.len + 1;
+};
+
+let pop_back = (v: *VecDeque<$T>) -> Option<T> {
+    if v.len == 0 {
+        None
+    } else {
+        let idx = (v.head + v.len - 1) % v.vec.len;
+        let val = v.vec.get(idx);
+        v.vec.set(idx, None<T>);
+        v.len = v.len - 1;
+        val
+    }
+};
+
+
+let push_front = (v: *VecDeque<$T>, t: T) {
+    // We hit the capacity
+    if v.len == v.vec.len {
+        v.grow();
+    }
+    v.head = (v.head - 1 + v.vec.len) % v.vec.len;
+    v.vec.set(v.head, Some(t));
+    v.len = v.len + 1;
+};
+
+let pop_front = (v: *VecDeque<$T>) -> Option<T> {
+    if v.len == 0 {
+        None
+    } else {
+        let val = v.vec.get(v.head);
+        v.head = (v.head + 1) % v.vec.len;
+        v.len = v.len - 1;
+        val
+    }
+};
+
+let grow = (vd: *VecDeque<$T>) {
+    let new: Vec<Option<T>>;
+    new.init();
+
+    let new_len = vd.len * 2;
+
+    let i = 0;
+    while i < new_len {
+        let elem: Option<T> = if i < vd.len {
+            vd.vec.get(i)
+        } else {
+            None
+        };
+        new.add(elem);
+        i = i + 1;
+    }
+    vd.vec = new;
+    vd.head = 0;
+};

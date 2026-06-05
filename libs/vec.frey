@@ -13,6 +13,10 @@ let init = <$T>(vec: *Vec<T>) {
     *vec = Vec<T> { data: alloc<T>(2), len: 0, cap: 2 }
 };
 
+let set = (v: *Vec<$T>, i: Int, x: T) {
+    v.data[i] = x;
+};
+
 let add = (v: *Vec<$T>, x: T) {
     if v.len == v.cap {
         let nc = v.cap * 2;

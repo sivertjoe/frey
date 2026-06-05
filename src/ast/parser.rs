@@ -612,6 +612,14 @@ impl Parser {
     fn parse_binary_expr(&mut self, min_prec: i32) -> Result<Expr, Error> {
         let mut lhs = self.parse_unary_with_cast()?;
 
+        // A block-form primary (`{...}`, `if {...}`, `while {...}`, `match`)
+        // terminates the expression — otherwise the next statement's leading
+        // `*x` or `-y` gets glued on as a binary op (`(while {}) * x`).
+        // Following ops must come after an explicit `;` or be inside parens.
+        if is_block_like(&lhs) {
+            return Ok(lhs);
+        }
+
         loop {
             // `|>` desugars to a function call. It sits at the lowest binary
             // precedence (below `||`), is left-associative, and the RHS must

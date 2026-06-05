@@ -652,6 +652,16 @@ impl Lower {
         type_args: Vec<ast::TypeExpr>,
         span: crate::lexer::types::Span,
     ) -> Result<Expr, Error> {
+        // `None<T>` / `Ok<E>(x)` look like typed function refs syntactically,
+        // but resolve as variant constructors. Route them through the variant
+        // path so they pick up the same deferred-specialization logic as
+        // bare `None` and `Ok(x)`.
+        if self.variant_constructors.contains_key(&name)
+            && let Some(expr) = self.try_lower_variant_call(&name, &type_args, Vec::new(), span, None)?
+        {
+            return Ok(expr);
+        }
+
         let template_id = self.resolve(&name).ok_or_else(|| Error {
             span,
             kind: ErrorKind::NameNotFound { name: name.clone() },
@@ -1693,6 +1703,27 @@ impl Lower {
             .iter()
             .map(|id| subst[id].clone())
             .collect();
+
+        // If any inferred arg still has a TypeVar — i.e. we're inside a
+        // generic function and the literal's T resolved to the outer fn's T
+        // — defer specialization. The substitution pass will re-walk this
+        // expression once those typevars are bound; its `e.ty =
+        // substitute_ty(...)` step picks up `GenericStruct` and produces
+        // the concrete `Struct(mangled)`. Field order follows the template
+        // (specialization doesn't reorder).
+        if args.iter().any(ty_has_typevars) {
+            let mut ordered = Vec::with_capacity(template.fields.len());
+            for (fname, _) in &template.fields {
+                let value = lowered_by_name.remove(fname).expect("checked above");
+                ordered.push((fname.clone(), value));
+            }
+            return Ok(Expr {
+                span,
+                ty: Ty::GenericStruct { name: template.name.clone(), args },
+                kind: ExprKind::StructLiteral { fields: ordered },
+            });
+        }
+
         let specialized_name = self.specialize_struct(&template, args, span)?;
         let def = self
             .structs

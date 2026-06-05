@@ -2,8 +2,8 @@
 // empty `None`. Bridged with two utility functions, `unwrap_or` and `map`.
 
 let Option = enum<$T> {
-    Some(T),
     None,
+    Some(T),
 };
 
 let unwrap_or = (opt: Option<$T>, default: T) -> T {
