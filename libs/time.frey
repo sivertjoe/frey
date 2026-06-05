@@ -14,15 +14,20 @@ let clock_gettime = extern (id: Int, ts: *u8) -> Int; // POSIX libc
 
 // Current monotonic time in milliseconds. Only deltas are meaningful;
 // the absolute value is the OS-specific epoch offset.
+//
+// CLOCK_MONOTONIC's numeric id differs by OS: 1 on Linux, 6 on macOS
+// (where 1 is undefined). Pick it from `@TARGET_OS` so we don't hand the
+// kernel a bogus id — the syscall silently fails on macOS for id=1,
+// leaves the buffer untouched, and every reading reports the same value.
 let now_ms = () -> i64 {
     if @TARGET_OS == "windows" {
         GetTickCount64()
     } else {
-        // POSIX: read CLOCK_MONOTONIC (id=1 on Linux). `timespec` is
-        // `{ time_t tv_sec; long tv_nsec; }` — 16 bytes on 64-bit Linux,
-        // both fields i64. We read it as two i64 slots.
+        let clock_monotonic = if @TARGET_OS == "macos" { 6 } else { 1 };
+        // POSIX `timespec` is `{ time_t tv_sec; long tv_nsec; }` — 16 bytes
+        // on 64-bit Linux/macOS, both fields i64. Read it as two i64 slots.
         let ts = alloc<i64>(2);
-        clock_gettime(1, ts as *u8);
+        clock_gettime(clock_monotonic, ts as *u8);
         let sec = ts[0];
         let ns  = ts[1];
         free(ts);
