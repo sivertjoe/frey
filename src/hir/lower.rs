@@ -612,7 +612,16 @@ impl Lower {
             None
         };
 
-        if pre_registered_id.is_none() && self.current_scope().contains_key(&d.name) {
+        // Top-level: duplicate names are a hard error (the global scope is
+        // shared across the program and there's no useful shadowing story
+        // for fn definitions). Inside any function body, `let x = ...`
+        // re-binds the name to a fresh `LocalId`; previous uses retain
+        // their old id, and the scope entry simply points at the new one.
+        let is_top_level = self.scopes.len() == 1;
+        if is_top_level
+            && pre_registered_id.is_none()
+            && self.current_scope().contains_key(&d.name)
+        {
             return Err(Error {
                 span: d.span,
                 kind: ErrorKind::AlreadyDefined { name: d.name },
