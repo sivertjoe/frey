@@ -8,6 +8,9 @@ import "libs/result";
 import "libs/string";
 import "libs/map";
 import "libs/iter";
+import "libs/set";
+import "libs/vec_deque";
+import "libs/time";
 
 // ---------------------------------------------------------------------------
 // Extern functions (C FFI). Both styles: bare name, and ptr-to-empty-struct
@@ -443,6 +446,166 @@ let section_iter = () {
 };
 
 // ---------------------------------------------------------------------------
+// Hash set built on Map<T, u8>. Exercises add/contains/remove/iter and
+// the deduping behaviour of `add` (returns 1 if already present).
+// ---------------------------------------------------------------------------
+
+let section_set = () {
+    print("=== Set<T> ===\n");
+    let s: Set<Int>;
+    s.init();
+    defer s.destroy();
+
+    let i = 0;
+    while i < 10 {
+        s.add(i);
+        i = i + 1;
+    }
+    print("  len = % (expected 10)\n", s.len());
+
+    // Re-adding returns 1 and leaves len unchanged.
+    let was_present = s.add(3);
+    print("  add(3) duplicate -> % (expected 1), len = % (expected 10)\n",
+          was_present, s.len());
+
+    print("  contains(5) = % (expected 1)\n", s.contains(5));
+    print("  contains(99) = % (expected 0)\n", s.contains(99));
+
+    let removed = s.remove(5);
+    print("  remove(5) -> % (expected 1), len = % (expected 9)\n",
+          removed, s.len());
+    print("  contains(5) after remove = % (expected 0)\n", s.contains(5));
+
+    // 0+1+..+9 = 45; minus removed 5 = 40.
+    let sum_remaining = s |> iter() |> sum();
+    print("  sum of remaining = % (expected 40)\n", sum_remaining);
+};
+
+// ---------------------------------------------------------------------------
+// VecDeque: ring buffer with O(1) push/pop at both ends. Covers grow()
+// (where the head!=0 case has to reorder during copy) and logical
+// indexing via get().
+// ---------------------------------------------------------------------------
+
+let section_vec_deque = () {
+    print("=== VecDeque<T> ===\n");
+    let q: VecDeque<Int>;
+    q.init();
+    defer q.destroy();
+
+    // Build: 4 5 6 7 8 (push_back), then prepend 3 2 1 (push_front).
+    // Final logical order: 1 2 3 4 5 6 7 8, len 8.
+    let i = 4;
+    while i <= 8 {
+        q.push_back(i);
+        i = i + 1;
+    }
+    i = 3;
+    while i >= 1 {
+        q.push_front(i);
+        i = i - 1;
+    }
+
+    print("  len = % (expected 8)\n", q.len());
+
+    match q.peek_front() {
+        Some(v) -> print("  peek_front = % (expected 1)\n", v),
+        None    -> print("  peek_front unexpectedly None\n"),
+    };
+    match q.peek_back() {
+        Some(v) -> print("  peek_back  = % (expected 8)\n", v),
+        None    -> print("  peek_back unexpectedly None\n"),
+    };
+
+    // Logical indexing: [0] front, [len-1] back.
+    match q.get(0) {
+        Some(v) -> print("  get(0) = % (expected 1)\n", v),
+        None    -> {},
+    };
+    match q.get(7) {
+        Some(v) -> print("  get(7) = % (expected 8)\n", v),
+        None    -> {},
+    };
+    match q.get(99) {
+        Some(_) -> print("  get(99) unexpectedly Some\n"),
+        None    -> print("  get(99) = None (expected None)\n"),
+    };
+
+    // Sum via the deque's iter — exercises the closure-captured cursor.
+    let total = q |> iter() |> sum();
+    print("  sum = % (expected 36)\n", total);
+
+    // Pop both ends and re-check len.
+    match q.pop_front() {
+        Some(v) -> print("  pop_front = % (expected 1)\n", v),
+        None    -> {},
+    };
+    match q.pop_back() {
+        Some(v) -> print("  pop_back  = % (expected 8)\n", v),
+        None    -> {},
+    };
+    print("  len after two pops = % (expected 6)\n", q.len());
+
+    // Force at least one grow: push enough items past the initial cap
+    // (4 in vec_deque's _INIT_CAP_) so the ring wraps and grow has to
+    // reorder. The deque started with cap 4, after the pushes we held 8
+    // items, so we've already grown once; push more to force another.
+    i = 20;
+    while i < 40 {
+        q.push_back(i);
+        i = i + 1;
+    }
+    print("  len after grow = % (expected 26)\n", q.len());
+
+    // Final sanity: front is still what it should be.
+    match q.peek_front() {
+        Some(v) -> print("  peek_front after grow = % (expected 2)\n", v),
+        None    -> {},
+    };
+};
+
+// ---------------------------------------------------------------------------
+// Compiler intrinsics. `@TARGET_OS` lowers to a comptime-known string;
+// `if @TARGET_OS == "..."` is folded at HIR lowering so the dead branch
+// is dropped before codegen.
+// ---------------------------------------------------------------------------
+
+let section_target_os = () {
+    print("=== @TARGET_OS + static-if ===\n");
+    print("  TARGET_OS = %\n", @TARGET_OS);
+
+    // Static-if: only the matching branch survives lowering. Each branch
+    // returns a distinct sentinel so we can verify the right one was kept.
+    let tag = if @TARGET_OS == "windows" {
+        1
+    } else if @TARGET_OS == "linux" {
+        2
+    } else if @TARGET_OS == "macos" {
+        3
+    } else {
+        0
+    };
+    print("  static-if tag = % (1=win, 2=linux, 3=mac, 0=other)\n", tag);
+};
+
+// ---------------------------------------------------------------------------
+// Time: monotonic millisecond clock and blocking sleep. Verifies the
+// stopwatch reports *at least* the requested sleep duration (OS
+// scheduling can push it higher; we don't bound the upper side).
+// ---------------------------------------------------------------------------
+
+let section_time = () {
+    print("=== libs/time ===\n");
+    let sw: Stopwatch; sw.start();
+    sleep_ms(50);
+    let dt = sw.elapsed_ms();
+    // Don't print the exact value (it's jittery and would flake the
+    // golden output); print a coarse pass/fail instead.
+    let ok = if dt >= 40 { 1 } else { 0 };
+    print("  slept >= 40ms ok = % (expected 1)\n", ok);
+};
+
+// ---------------------------------------------------------------------------
 // Driver.
 // ---------------------------------------------------------------------------
 
@@ -465,6 +628,10 @@ let main = () -> Int {
     section_heap();             flush();
     section_extern_io();        flush();
     section_iter();             flush();
+    section_set();              flush();
+    section_vec_deque();        flush();
+    section_target_os();        flush();
+    section_time();             flush();
     section_misc();             flush();
     print("=== all sections finished ===\n");
     flush();

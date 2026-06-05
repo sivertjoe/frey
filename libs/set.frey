@@ -1,0 +1,80 @@
+// A hash set built as a thin wrapper over `Map<T, u8>`. The value byte is
+// junk we never read — it only exists because Map is the underlying
+// storage. `Set<T>` works for any `T` that Map already supports (Int and
+// *u8/cstring via the `#comptime` hash/eq dispatch); other key types
+// need `init_with`.
+
+import "map";
+import "iter";
+import "option";
+
+let Set = struct<$T> {
+    map: Map<T, u8>,
+};
+
+// Constructs an empty set using Map's default `#comptime` hash/eq for `T`.
+let init = (set: *Set<$T>) {
+    let m: Map<T, u8>;
+    m.init();
+    *set = Set { map: m };
+};
+
+// Constructs an empty set with caller-supplied hash/eq. Use this when `T`
+// isn't one of Map's built-in dispatch types or you want a custom hash
+// (case-insensitive strings, etc.).
+let init_with = (
+    set: *Set<$T>,
+    hash_fn: (T) -> Int,
+    eq_fn: (T, T) -> Int
+) {
+    let m: Map<T, u8>;
+    m.init_with(hash_fn, eq_fn);
+    *set = Set { map: m };
+};
+
+// Frees the underlying bucket array. The set is unusable after this.
+let destroy = (set: *Set<$T>) {
+    set.map.destroy();
+};
+
+let len = (set: *Set<$T>) -> Int {
+    set.map.len
+};
+
+// Inserts `t`. Returns 1 if it was already present, 0 if newly added.
+// Mirrors `Map.insert`'s "previous value present?" semantics.
+let add = (set: *Set<$T>, t: T) -> Int {
+    match set.map.insert(t, 0 as u8) {
+        Some(_) -> 1,
+        None    -> 0,
+    }
+};
+
+// True (1) iff `t` is in the set.
+let contains = (set: *Set<$T>, t: T) -> Int {
+    set.map.contains_key(t)
+};
+
+// Removes `t` if present. Returns 1 if something was removed, 0 otherwise.
+let remove = (set: *Set<$T>, t: T) -> Int {
+    match set.map.remove(t) {
+        Some(_) -> 1,
+        None    -> 0,
+    }
+};
+
+// Yields each element of the set in iteration order (bucket-array order —
+// not insertion order). The set must outlive the returned iterator; the
+// closure captures `inner`, which holds a pointer into the buckets.
+// Built directly (instead of `inner |> map(closure)`) because inside a
+// generic function body the closure's `kv` param can't be inferred
+// through a generic map() call.
+let iter = <$T>(set: *Set<T>) -> Iter<T> {
+    let inner = set.map.iter();
+    Iter<T> {
+        next: { : match (inner.next)() {
+            Some(kv) -> Some(kv.0),
+            None     -> None,
+        }},
+    }
+};

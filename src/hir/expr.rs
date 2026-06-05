@@ -646,6 +646,23 @@ impl Lower {
         self.finish_call(callee, args, explicit_type_args, span)
     }
 
+    /// Number of type vars on an overload, or `None` if it isn't a template
+    /// (no type vars). Used to disambiguate `name<T1, T2>` references when
+    /// multiple overloads of `name` share the same identifier.
+    fn template_type_var_count(&self, id: LocalId) -> Option<usize> {
+        if let Some(t) = self.templates.get(&id) {
+            return Some(t.type_var_ids.len());
+        }
+        if let Some(sig) = self.pending_fn_sigs.get(&id) {
+            return Some(sig.type_var_ids.len());
+        }
+        // Non-template fns have 0 type vars.
+        if self.bindings.contains_key(&id) {
+            return Some(0);
+        }
+        None
+    }
+
     fn lower_typed_function_ref(
         &mut self,
         name: String,
@@ -662,14 +679,27 @@ impl Lower {
             return Ok(expr);
         }
 
-        let template_id = self.resolve(&name).ok_or_else(|| Error {
-            span,
-            kind: ErrorKind::NameNotFound { name: name.clone() },
-        })?;
         let lowered_args: Vec<Ty> = type_args
             .iter()
             .map(|t| self.lower_type(t))
             .collect::<Result<_, _>>()?;
+
+        // Pick the overload whose type-var arity matches. `resolve(name)`
+        // alone would just return the most-recently-bound id, which under
+        // multi-overload names (e.g. generic `eq<$K>` in map.frey + a
+        // non-generic `eq` in string.frey) flips based on import order.
+        let template_id = self
+            .overloads
+            .get(&name)
+            .iter()
+            .flat_map(|ids| ids.iter())
+            .copied()
+            .find(|id| self.template_type_var_count(*id) == Some(lowered_args.len()))
+            .or_else(|| self.resolve(&name))
+            .ok_or_else(|| Error {
+                span,
+                kind: ErrorKind::NameNotFound { name: name.clone() },
+            })?;
 
         // The template may already be fully lowered (in self.templates) or
         // may only have its signature registered (in pending_fn_sigs) if its

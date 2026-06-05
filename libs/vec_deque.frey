@@ -1,90 +1,171 @@
+// A growable double-ended queue: O(1) push/pop at both ends.
+//
+// Stored as a ring buffer of `Option<T>` slots. Logical element `i`
+// (0 ≤ i < len) lives at physical index `(head + i) % cap`. Empty slots
+// hold `None`; occupied slots hold `Some(t)`. Capacity (the Vec's `len`
+// field) doubles on overflow.
+
 import "option";
 import "vec";
+import "iter";
 
 let VecDeque = struct<$T> {
-    vec: Vec<Option<T>>,
+    vec:  Vec<Option<T>>,
     head: Int,
-    len: Int,
+    len:  Int,
 };
+
+
+// Initial capacity. Chosen small but >1 so the first push doesn't trigger
+// a grow; can be tuned without callers caring.
+let _INIT_CAP_ = 4;
 
 let init = (vd: *VecDeque<$T>) {
     let v: Vec<Option<T>>;
     v.init();
-
     let none: Option<T> = None;
     let i = 0;
-    while i < 5 {
+    while i < _INIT_CAP_ {
         v.add(none);
         i = i + 1;
     }
-
-    *vd = VecDeque {
-        vec: v,
-        head: 0,
-        len: 0
-    };
+    *vd = VecDeque { vec: v, head: 0, len: 0 };
 };
 
-let push_back = (v: *VecDeque<$T>, t: T) {
-    // We hit the capacity
-    if v.len == v.vec.len {
-        v.grow();
+let destroy = (vd: *VecDeque<$T>) {
+    vd.vec.destroy();
+};
+
+let len = (vd: *VecDeque<$T>) -> Int {
+    vd.len
+};
+
+let is_empty = (vd: *VecDeque<$T>) -> Int {
+    if vd.len == 0 { 1 } else { 0 }
+};
+
+
+// --- mutation --------------------------------------------------------------
+
+let push_back = (vd: *VecDeque<$T>, t: T) {
+    if vd.len == vd.vec.len {
+        vd.grow();
     }
-    let idx = (v.head + v.len) % v.vec.len;
-    v.vec.set(idx, Some(t));
-    v.len = v.len + 1;
+    let idx = (vd.head + vd.len) % vd.vec.len;
+    vd.vec.set(idx, Some(t));
+    vd.len = vd.len + 1;
 };
 
-let pop_back = (v: *VecDeque<$T>) -> Option<T> {
-    if v.len == 0 {
+let pop_back = (vd: *VecDeque<$T>) -> Option<T> {
+    if vd.len == 0 {
         None
     } else {
-        let idx = (v.head + v.len - 1) % v.vec.len;
-        let val = v.vec.get(idx);
-        v.vec.set(idx, None<T>);
-        v.len = v.len - 1;
+        let idx = (vd.head + vd.len - 1) % vd.vec.len;
+        let val = vd.vec.get(idx);
+        vd.vec.set(idx, None<T>);
+        vd.len = vd.len - 1;
+        val
+    }
+};
+
+let push_front = (vd: *VecDeque<$T>, t: T) {
+    if vd.len == vd.vec.len {
+        vd.grow();
+    }
+    vd.head = (vd.head - 1 + vd.vec.len) % vd.vec.len;
+    vd.vec.set(vd.head, Some(t));
+    vd.len = vd.len + 1;
+};
+
+let pop_front = (vd: *VecDeque<$T>) -> Option<T> {
+    if vd.len == 0 {
+        None
+    } else {
+        let val = vd.vec.get(vd.head);
+        vd.vec.set(vd.head, None<T>);
+        vd.head = (vd.head + 1) % vd.vec.len;
+        vd.len = vd.len - 1;
         val
     }
 };
 
 
-let push_front = (v: *VecDeque<$T>, t: T) {
-    // We hit the capacity
-    if v.len == v.vec.len {
-        v.grow();
-    }
-    v.head = (v.head - 1 + v.vec.len) % v.vec.len;
-    v.vec.set(v.head, Some(t));
-    v.len = v.len + 1;
+// --- accessors -------------------------------------------------------------
+
+let peek_front = (vd: *VecDeque<$T>) -> Option<T> {
+    if vd.len == 0 { None } else { vd.vec.get(vd.head) }
 };
 
-let pop_front = (v: *VecDeque<$T>) -> Option<T> {
-    if v.len == 0 {
+let peek_back = (vd: *VecDeque<$T>) -> Option<T> {
+    if vd.len == 0 {
         None
     } else {
-        let val = v.vec.get(v.head);
-        v.head = (v.head + 1) % v.vec.len;
-        v.len = v.len - 1;
-        val
+        let idx = (vd.head + vd.len - 1) % vd.vec.len;
+        vd.vec.get(idx)
     }
 };
+
+// Logical indexing: `get(0)` is the front, `get(len-1)` is the back.
+// Out-of-range returns `None`.
+let get = (vd: *VecDeque<$T>, i: Int) -> Option<T> {
+    if i < 0 || i >= vd.len {
+        None
+    } else {
+        let idx = (vd.head + i) % vd.vec.len;
+        vd.vec.get(idx)
+    }
+};
+
+
+// --- internal: growth ------------------------------------------------------
+// Doubles capacity, copies elements into a fresh buffer in logical order
+// so the new ring starts at head=0. Without the reordering, a deque that
+// wraps around the buffer would scramble its elements on grow.
 
 let grow = (vd: *VecDeque<$T>) {
+    let old_cap = vd.vec.len;
+    let new_cap = if old_cap == 0 { _INIT_CAP_ } else { old_cap * 2 };
+
     let new: Vec<Option<T>>;
     new.init();
-
-    let new_len = vd.len * 2;
-
-    let i = 0;
-    while i < new_len {
-        let elem: Option<T> = if i < vd.len {
-            vd.vec.get(i)
-        } else {
-            None
-        };
-        new.add(elem);
-        i = i + 1;
+    let none: Option<T> = None;
+    let k = 0;
+    while k < new_cap {
+        new.add(none);
+        k = k + 1;
     }
+
+    // Copy [head, head+len) mod old_cap → [0, len).
+    let j = 0;
+    while j < vd.len {
+        let src = (vd.head + j) % old_cap;
+        new.set(j, vd.vec.get(src));
+        j = j + 1;
+    }
+
+    // Free the old buffer (vd.vec holds the data pointer until we
+    // overwrite it).
+    let old = vd.vec;
     vd.vec = new;
+    old.destroy();
     vd.head = 0;
+};
+
+
+// --- iteration -------------------------------------------------------------
+// Yields elements in logical order (front to back). The deque must
+// outlive the iterator; the closure captures a pointer + cursor.
+let iter = <$T>(vd: *VecDeque<T>) -> Iter<T> {
+    let i = 0;
+    Iter<T> {
+        next: { : {
+            let r: Option<T> = None;
+            if i < vd.len {
+                let idx = (vd.head + i) % vd.vec.len;
+                r = vd.vec.get(idx);
+                i = i + 1;
+            }
+            r
+        }},
+    }
 };

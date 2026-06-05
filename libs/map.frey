@@ -35,6 +35,25 @@ let init = <$K, $V>(map: *Map<K, V>) {
     with_capacity(map, 16);
 };
 
+let init_with = <$K, $V>(
+    map: *Map<K, V>,
+    hash_fn: (K) -> Int,
+    eq_fn: (K, K) -> Int
+) {
+    let cap = 16;
+    *map = Map<K, V> {
+        hash_fn: hash_fn,
+        eq_fn: eq_fn,
+        vec: Vec<Bucket<K, V>> { data: alloc<Bucket<K, V>>(cap), len: cap, cap: cap },
+        len: 0,
+    };
+    let i = 0;
+    while i < cap {
+        map.vec.data[i] = Empty;
+        i = i + 1;
+    }
+};
+
 let destroy = <$K, $V>(self: *Map<K, V>) {
     free(self.vec.data);
 };

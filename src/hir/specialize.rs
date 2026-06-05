@@ -90,6 +90,11 @@ impl Lower {
                         .unwrap()
                         .insert(stripped.to_string(), id);
                     Ok(Ty::TypeVar(id))
+                } else if name == "Unit" {
+                    // `Unit` is the zero-information type — what a function
+                    // returns when its signature has no `-> T`. Spelled in
+                    // source as `Unit` so it can appear in generic args.
+                    Ok(Ty::Unit)
                 } else if self.structs.contains_key(name) {
                     Ok(Ty::Struct(name.clone()))
                 } else if self.enums.contains_key(name) {
