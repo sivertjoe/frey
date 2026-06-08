@@ -589,6 +589,36 @@ let section_target_os = () {
 };
 
 // ---------------------------------------------------------------------------
+// Variable shadowing. `let name = ...` inside a function body re-binds the
+// name to a fresh slot — the previous binding's id stays valid (anything
+// that already captured it keeps working), but new lookups in this scope
+// see the new id. Different shadows may have different types.
+// ---------------------------------------------------------------------------
+
+let section_shadowing = () {
+    print("=== shadowing ===\n");
+
+    // Type-changing shadow.
+    let x = 1;
+    let x = x + 10;          // reads old x, makes new x = 11
+    let x_str = if x == 11 { "good" } else { "bad" };
+    print("  shadowed Int = % (expected good)\n", x_str);
+
+    let x = "now a string"; // shadow swaps type to *u8
+    print("  shadowed *u8 = % (expected now a string)\n", x);
+
+    // Loop counter reused via shadow (common pattern: two unrelated loops
+    // in the same scope each want their own `i`).
+    let i = 0;
+    let sum1 = 0;
+    while i < 5 { sum1 = sum1 + i; i = i + 1; }
+    let i = 0;
+    let sum2 = 0;
+    while i < 10 { sum2 = sum2 + i; i = i + 1; }
+    print("  sum1 = % (expected 10), sum2 = % (expected 45)\n", sum1, sum2);
+};
+
+// ---------------------------------------------------------------------------
 // Time: monotonic millisecond clock and blocking sleep. Verifies the
 // stopwatch reports *at least* the requested sleep duration (OS
 // scheduling can push it higher; we don't bound the upper side).
@@ -631,6 +661,7 @@ let main = () -> Int {
     section_set();              flush();
     section_vec_deque();        flush();
     section_target_os();        flush();
+    section_shadowing();        flush();
     section_time();             flush();
     section_misc();             flush();
     print("=== all sections finished ===\n");

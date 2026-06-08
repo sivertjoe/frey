@@ -12,6 +12,19 @@ use std::process::ExitCode;
 use lexer::types::Span;
 
 fn main() -> ExitCode {
+    // Debug-build stack frames for `lower_expr_with_hint_inner` are large
+    // (the big match reserves stack for all arm locals up front); deeply
+    // nested user code can exceed Windows' default 1 MB main-thread
+    // stack. Release builds collapse the frame and don't need this. The
+    // overhead is one thread::spawn per compile — negligible.
+    let h = std::thread::Builder::new()
+        .stack_size(16 * 1024 * 1024)
+        .spawn(real_main)
+        .expect("spawn compiler worker");
+    h.join().unwrap_or(ExitCode::FAILURE)
+}
+
+fn real_main() -> ExitCode {
     let args = match cli::parse() {
         cli::ParseOutcome::Run(a) => a,
         cli::ParseOutcome::Help => {

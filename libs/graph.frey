@@ -1,0 +1,242 @@
+// Generic graph search.
+//
+// A `Graph<G, I, E>` is a triple of:
+//   - `graph`: opaque backing storage (a Map, a grid, whatever). The
+//     algorithms here never inspect it; only the `neighbors` closure does.
+//   - `neighbors`: takes a node id `I` and returns a freshly-allocated
+//     `Vec<E>` of outgoing edges. We `destroy` the vec right after
+//     iterating, so it's fine for the caller to allocate per-call.
+//   - `I`: node-id type. Must be hashable by `map.hash` (Int, *u8, or one
+//     of the standard tuple shapes; otherwise extend map's comptime
+//     dispatch or wrap in a fixed-type alias).
+//   - `E`: edge representation, picked by the algorithm:
+//       * `E = I` for unweighted (BFS).
+//       * `E = (I, Int)` for weighted (Dijkstra) — (target, weight).
+//
+// `Point` is a convenience node-id for 2-D grid graphs. Use it as
+// `Graph<_, Point, _>` after extending `map.hash` with `eq_point` /
+// `hash_point` via `Map.init_with` (Point isn't in the default dispatch
+// because map can't import graph without a cycle).
+
+import "vec";
+import "vec_deque";
+import "map";
+import "set";
+import "option";
+
+
+let Graph = struct<$G, $I, $E> {
+    graph: G,
+    neighbors: (I) -> Vec<E>,
+};
+
+let init = (g: *Graph<$G, $I, $E>, graph: G, ns: (I) -> Vec<E>) {
+    *g = Graph { graph: graph, neighbors: ns };
+};
+
+
+// --- Point ----------------------------------------------------------------
+// 2-D integer coordinate. Hash by combining the two ints (Java-style
+// `31*x + y`); equality is field-wise. Use these helpers with
+// `Map.init_with` / `Set.init_with` to use `Point` as a key.
+
+let Point = struct {
+    x: Int,
+    y: Int,
+};
+
+let hash_point = (p: Point) -> Int {
+    p.x * 31 + p.y
+};
+
+let eq_point = (a: Point, b: Point) -> Int {
+    if a.x == b.x {
+        if a.y == b.y { 1 } else { 0 }
+    } else {
+        0
+    }
+};
+
+
+// --- internal: reverse a Vec in place -------------------------------------
+// BFS/Dijkstra walk predecessors target-to-start; flip the result before
+// handing it back so the caller sees start-to-target order.
+
+let _reverse_vec_ = <$T>(v: *Vec<T>) {
+    let i = 0;
+    let j = v.len - 1;
+    while i < j {
+        let tmp = v.data[i];
+        v.data[i] = v.data[j];
+        v.data[j] = tmp;
+        i = i + 1;
+        j = j - 1;
+    }
+};
+
+// Reconstruct the path from `start` to `target` by chasing predecessors.
+// `pred[n] = prev_node_on_shortest_path_to_n`. Returns a fresh Vec the
+// caller owns and must destroy.
+let _reconstruct_ = <$I>(pred: *Map<I, I>, start: I, target: I) -> Vec<I> {
+    let path: Vec<I>; path.init();
+    let cur = target;
+    path.add(cur);
+    let done = 0;
+    while done == 0 {
+        if eq<I>(cur, start) {
+            done = 1;
+        } else {
+            match pred.get(cur) {
+                Some(p) -> { cur = p; path.add(cur); },
+                None    -> { done = 1; },
+            };
+        }
+    }
+    _reverse_vec_(&path);
+    path
+};
+
+
+// --- BFS ------------------------------------------------------------------
+// Unweighted shortest path. Returns `Some(path)` (start to target,
+// inclusive) or `None` if `target` is unreachable from `start`. The
+// returned Vec belongs to the caller — destroy when done.
+
+let bfs = <$G, $I>(g: *Graph<G, I, I>, start: I, target: I) -> Option<Vec<I>> {
+    let queue: VecDeque<I>;     queue.init();    defer queue.destroy();
+    let visited: Set<I>;        visited.init();  defer visited.destroy();
+    let pred: Map<I, I>;        pred.init();     defer pred.destroy();
+
+    queue.push_back(start);
+    visited.add(start);
+
+    let found = 0;
+    while queue.len() > 0 {
+        match queue.pop_front() {
+            None      -> {},
+            Some(cur) -> {
+                if eq<I>(cur, target) {
+                    found = 1;
+                    break;
+                }
+                let ns = (g.neighbors)(cur);
+                let i = 0;
+                while i < ns.len {
+                    let n = ns.data[i];
+                    if visited.contains(n) == 0 {
+                        visited.add(n);
+                        pred.insert(n, cur);
+                        queue.push_back(n);
+                    }
+                    i = i + 1;
+                }
+                ns.destroy();
+            },
+        };
+    }
+
+    if found == 0 {
+        None
+    } else {
+        Some(_reconstruct_<I>(&pred, start, target))
+    }
+};
+
+
+// --- Dijkstra -------------------------------------------------------------
+// Shortest-path on a non-negative-weighted graph. Edges are `(neighbor,
+// weight)` pairs. Returns `Some((path, total_cost))` or `None` if
+// unreachable.
+//
+// O(V²): linear-scans the "open" set for the minimum-dist node each
+// step. Fine for hundreds of nodes; swap in a binary heap if you need
+// thousands+. The closed/open split also avoids reprocessing settled
+// nodes — important when edges allow shorter rediscovery before
+// settlement but not after.
+
+let dijkstra = <$G, $I>(
+    g: *Graph<G, I, (I, Int)>,
+    start: I,
+    target: I
+) -> Option<(Vec<I>, Int)> {
+    let dist:   Map<I, Int>; dist.init();   defer dist.destroy();
+    let pred:   Map<I, I>;   pred.init();   defer pred.destroy();
+    let open:   Set<I>;      open.init();   defer open.destroy();
+    let closed: Set<I>;      closed.init(); defer closed.destroy();
+
+    dist.insert(start, 0);
+    open.add(start);
+
+    let found = 0;
+    let target_dist = 0;
+
+    while open.len() > 0 {
+        // Pick the open node with the smallest current distance.
+        let best: Option<I> = None;
+        let best_d = 0;
+        let it = open.iter();
+        let scan_done = 0;
+        while scan_done == 0 {
+            match (it.next)() {
+                None    -> { scan_done = 1; },
+                Some(n) -> {
+                    match dist.get(n) {
+                        None    -> {},
+                        Some(d) -> {
+                            let take = match best {
+                                None    -> 1,
+                                Some(_) -> if d < best_d { 1 } else { 0 },
+                            };
+                            if take {
+                                best = Some(n);
+                                best_d = d;
+                            }
+                        },
+                    };
+                },
+            };
+        }
+
+        match best {
+            None    -> { break; },
+            Some(c) -> {
+                open.remove(c);
+                closed.add(c);
+
+                if eq<I>(c, target) {
+                    found = 1;
+                    target_dist = best_d;
+                    break;
+                }
+
+                let edges = (g.neighbors)(c);
+                let i = 0;
+                while i < edges.len {
+                    let edge = edges.data[i];
+                    let n = edge.0;
+                    let w = edge.1;
+                    if closed.contains(n) == 0 {
+                        let new_d = best_d + w;
+                        let update = match dist.get(n) {
+                            None       -> 1,
+                            Some(prev) -> if new_d < prev { 1 } else { 0 },
+                        };
+                        if update {
+                            dist.insert(n, new_d);
+                            pred.insert(n, c);
+                            open.add(n);
+                        }
+                    }
+                    i = i + 1;
+                }
+                edges.destroy();
+            },
+        };
+    }
+
+    if found == 0 {
+        None
+    } else {
+        Some((_reconstruct_<I>(&pred, start, target), target_dist))
+    }
+};

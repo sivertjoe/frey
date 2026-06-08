@@ -149,48 +149,7 @@ impl Lower {
                     },
                 })
             }
-            ast::ExprKind::Binary { op, lhs, rhs } => {
-                use crate::ast::BinaryOperator as B;
-                // For `==`/`!=`, lower LHS first; if it's a pointer, push its
-                // type to the RHS as a hint so `null` picks up the right
-                // pointer type.
-                let lhs = self.lower_expr(*lhs)?;
-                let rhs_hint =
-                    matches!(op, B::Eq | B::Ne).then(|| lhs.ty.clone());
-                let rhs = self.lower_expr_with_hint(*rhs, rhs_hint.as_ref())?;
-                let (lhs, rhs) = if lhs.ty != rhs.ty {
-                    if rhs.ty.is_number() && rhs.ty != Ty::Int {
-                        let target = rhs.ty.clone();
-                        (coerce_int_literal(lhs, &target)?, rhs)
-                    } else if lhs.ty.is_number() && lhs.ty != Ty::Int {
-                        let target = lhs.ty.clone();
-                        (lhs, coerce_int_literal(rhs, &target)?)
-                    } else {
-                        (lhs, rhs)
-                    }
-                } else {
-                    (lhs, rhs)
-                };
-                let ty = match op {
-                    // Arithmetic preserves the operand type (operands must match —
-                    // typechecker enforces this).
-                    B::Add | B::Sub | B::Mul | B::Div | B::Mod => lhs.ty.clone(),
-                    // Shifts and bitwise are Int-only; result is Int.
-                    B::Shl | B::Shr | B::BitAnd | B::BitOr | B::BitXor => Ty::Int,
-                    // Comparisons and logical produce Int (0/1) as boolean.
-                    B::Lt | B::Le | B::Gt | B::Ge | B::Eq | B::Ne => Ty::Int,
-                    B::And | B::Or => Ty::Int,
-                };
-                Ok(Expr {
-                    span: e.span,
-                    ty,
-                    kind: ExprKind::Binary {
-                        op,
-                        lhs: Box::new(lhs),
-                        rhs: Box::new(rhs),
-                    },
-                })
-            }
+            ast::ExprKind::Binary { op, lhs, rhs } => self.lower_binary(op, *lhs, *rhs, e.span),
 
             ast::ExprKind::Block(block) => {
                 let b = self.lower_block_with_hint(block, hint)?;
@@ -287,35 +246,7 @@ impl Lower {
                     kind: ExprKind::Ref(Box::new(target)),
                 })
             }
-            ast::ExprKind::Deref(target) => {
-                let target = self.lower_expr(*target)?;
-                // `*u8` in a `#comptime` body — the unary `*` parses as Deref
-                // but semantically wraps the inner type. Rewrite to a TypeValue
-                // so `T == *u8` works.
-                if let ExprKind::TypeValue(inner_ty) = target.kind {
-                    return Ok(Expr {
-                        span: e.span,
-                        ty: Ty::Unit,
-                        kind: ExprKind::TypeValue(Ty::Ptr(Box::new(inner_ty))),
-                    });
-                }
-                let ty = match &target.ty {
-                    Ty::Ptr(inner) => (**inner).clone(),
-                    other => {
-                        return Err(Error {
-                            span: target.span,
-                            kind: ErrorKind::NotDereferencable {
-                                found: other.clone(),
-                            },
-                        });
-                    }
-                };
-                Ok(Expr {
-                    span: e.span,
-                    ty,
-                    kind: ExprKind::Deref(Box::new(target)),
-                })
-            }
+            ast::ExprKind::Deref(target) => self.lower_deref(*target, e.span),
             ast::ExprKind::StructDef { .. } => {
                 // Struct definitions at top level are consumed by lower_program
                 // and never reach here. Inside an expression context they have
@@ -329,39 +260,7 @@ impl Lower {
                 name,
                 type_args,
                 fields,
-            } => {
-                // Explicit type arguments: `Map<K, V> { ... }`.
-                if !type_args.is_empty() {
-                    if let Some(template) = self.struct_templates.get(&name).cloned() {
-                        return self.lower_explicit_generic_struct_literal(
-                            template, name, type_args, fields, e.span,
-                        );
-                    }
-                    if self.structs.contains_key(&name) {
-                        return Err(Error {
-                            span: e.span,
-                            kind: ErrorKind::UnexpectedTypeArguments { name },
-                        });
-                    }
-                    return Err(Error {
-                        span: e.span,
-                        kind: ErrorKind::UnknownType { name },
-                    });
-                }
-                // Concrete-struct path: existing behavior.
-                if let Some(def) = self.structs.get(&name).cloned() {
-                    return self.lower_struct_literal(def, name, fields, e.span);
-                }
-                // Generic-struct path: infer type args from the provided field
-                // values, then specialize.
-                if let Some(template) = self.struct_templates.get(&name).cloned() {
-                    return self.lower_generic_struct_literal(template, name, fields, e.span);
-                }
-                Err(Error {
-                    span: e.span,
-                    kind: ErrorKind::UnknownType { name: name.clone() },
-                })
-            }
+            } => self.lower_struct_literal_kind(name, type_args, fields, e.span),
             ast::ExprKind::While { condition, body } => {
                 let condition = self.lower_expr(*condition)?;
                 let body = self.lower_block(body)?;
@@ -377,59 +276,9 @@ impl Lower {
             ast::ExprKind::Field { target, name } => {
                 self.lower_field_access(*target, name, e.span)
             }
-            ast::ExprKind::Tuple(elems) => {
-                let lowered: Vec<Expr> = elems
-                    .into_iter()
-                    .map(|el| self.lower_expr(el))
-                    .collect::<Result<_, _>>()?;
-                let ty = Ty::Tuple(lowered.iter().map(|el| el.ty.clone()).collect());
-                Ok(Expr {
-                    span: e.span,
-                    ty,
-                    kind: ExprKind::Tuple(lowered),
-                })
-            }
+            ast::ExprKind::Tuple(elems) => self.lower_tuple(elems, e.span),
             ast::ExprKind::TupleField { target, index } => {
-                let mut target = self.lower_expr(*target)?;
-                // Auto-deref through any pointer chain so `p.0` works when
-                // `p: *T`, `**T`, ...
-                while let Ty::Ptr(inner) = target.ty.clone() {
-                    let pointee_ty = *inner;
-                    target = Expr {
-                        span: target.span,
-                        ty: pointee_ty,
-                        kind: ExprKind::Deref(Box::new(target)),
-                    };
-                }
-                let elems = match &target.ty {
-                    Ty::Tuple(elems) => elems.clone(),
-                    other => {
-                        return Err(Error {
-                            span: target.span,
-                            kind: ErrorKind::NotATuple {
-                                found: other.clone(),
-                            },
-                        });
-                    }
-                };
-                if index >= elems.len() {
-                    return Err(Error {
-                        span: e.span,
-                        kind: ErrorKind::TupleIndexOutOfRange {
-                            len: elems.len(),
-                            index,
-                        },
-                    });
-                }
-                let field_ty = elems[index].clone();
-                Ok(Expr {
-                    span: e.span,
-                    ty: field_ty,
-                    kind: ExprKind::TupleField {
-                        target: Box::new(target),
-                        index,
-                    },
-                })
+                self.lower_tuple_field(*target, index, e.span)
             }
             ast::ExprKind::EnumDef { .. } => {
                 // Enum definitions at top level are consumed by lower_program
@@ -542,6 +391,201 @@ impl Lower {
         })
     }
 
+    fn lower_binary(
+        &mut self,
+        op: crate::ast::BinaryOperator,
+        lhs: ast::Expr,
+        rhs: ast::Expr,
+        span: crate::lexer::types::Span,
+    ) -> Result<Expr, Error> {
+        use crate::ast::BinaryOperator as B;
+        // For `==`/`!=`, lower LHS first; if it's a pointer, push its type
+        // to the RHS as a hint so `null` picks up the right pointer type.
+        let lhs = self.lower_expr(lhs)?;
+        let rhs_hint = matches!(op, B::Eq | B::Ne).then(|| lhs.ty.clone());
+        let rhs = self.lower_expr_with_hint(rhs, rhs_hint.as_ref())?;
+        let (lhs, rhs) = if lhs.ty != rhs.ty {
+            if rhs.ty.is_number() && rhs.ty != Ty::Int {
+                let target = rhs.ty.clone();
+                (coerce_int_literal(lhs, &target)?, rhs)
+            } else if lhs.ty.is_number() && lhs.ty != Ty::Int {
+                let target = lhs.ty.clone();
+                (lhs, coerce_int_literal(rhs, &target)?)
+            } else {
+                (lhs, rhs)
+            }
+        } else {
+            (lhs, rhs)
+        };
+        let ty = match op {
+            B::Add | B::Sub | B::Mul | B::Div | B::Mod => lhs.ty.clone(),
+            B::Shl | B::Shr | B::BitAnd | B::BitOr | B::BitXor => Ty::Int,
+            B::Lt | B::Le | B::Gt | B::Ge | B::Eq | B::Ne => Ty::Int,
+            B::And | B::Or => Ty::Int,
+        };
+        Ok(Expr {
+            span,
+            ty,
+            kind: ExprKind::Binary {
+                op,
+                lhs: Box::new(lhs),
+                rhs: Box::new(rhs),
+            },
+        })
+    }
+
+    fn lower_tuple_field(
+        &mut self,
+        target: ast::Expr,
+        index: usize,
+        span: crate::lexer::types::Span,
+    ) -> Result<Expr, Error> {
+        let mut target = self.lower_expr(target)?;
+        // Auto-deref through any pointer chain so `p.0` works when `p: *T`,
+        // `**T`, ...
+        while let Ty::Ptr(inner) = target.ty.clone() {
+            let pointee_ty = *inner;
+            target = Expr {
+                span: target.span,
+                ty: pointee_ty,
+                kind: ExprKind::Deref(Box::new(target)),
+            };
+        }
+        let elems = match &target.ty {
+            Ty::Tuple(elems) => elems.clone(),
+            other => {
+                return Err(Error {
+                    span: target.span,
+                    kind: ErrorKind::NotATuple { found: other.clone() },
+                });
+            }
+        };
+        if index >= elems.len() {
+            return Err(Error {
+                span,
+                kind: ErrorKind::TupleIndexOutOfRange { len: elems.len(), index },
+            });
+        }
+        let field_ty = elems[index].clone();
+        Ok(Expr {
+            span,
+            ty: field_ty,
+            kind: ExprKind::TupleField {
+                target: Box::new(target),
+                index,
+            },
+        })
+    }
+
+    fn lower_struct_literal_kind(
+        &mut self,
+        name: String,
+        type_args: Vec<ast::TypeExpr>,
+        fields: Vec<ast::StructLiteralField>,
+        span: crate::lexer::types::Span,
+    ) -> Result<Expr, Error> {
+        // Explicit type arguments: `Map<K, V> { ... }`.
+        if !type_args.is_empty() {
+            if let Some(template) = self.struct_templates.get(&name).cloned() {
+                return self.lower_explicit_generic_struct_literal(
+                    template, name, type_args, fields, span,
+                );
+            }
+            if self.structs.contains_key(&name) {
+                return Err(Error {
+                    span,
+                    kind: ErrorKind::UnexpectedTypeArguments { name },
+                });
+            }
+            return Err(Error {
+                span,
+                kind: ErrorKind::UnknownType { name },
+            });
+        }
+        // Concrete-struct path: existing behavior.
+        if let Some(def) = self.structs.get(&name).cloned() {
+            return self.lower_struct_literal(def, name, fields, span);
+        }
+        // Generic-struct path: infer type args from the provided field
+        // values, then specialize.
+        if let Some(template) = self.struct_templates.get(&name).cloned() {
+            return self.lower_generic_struct_literal(template, name, fields, span);
+        }
+        Err(Error {
+            span,
+            kind: ErrorKind::UnknownType { name: name.clone() },
+        })
+    }
+
+    fn lower_deref(
+        &mut self,
+        target: ast::Expr,
+        span: crate::lexer::types::Span,
+    ) -> Result<Expr, Error> {
+        let target = self.lower_expr(target)?;
+        // `*u8` in a `#comptime` body — the unary `*` parses as Deref but
+        // semantically wraps the inner type. Rewrite to a TypeValue so
+        // `T == *u8` evaluates as type equality.
+        if let ExprKind::TypeValue(inner_ty) = target.kind {
+            return Ok(Expr {
+                span,
+                ty: Ty::Unit,
+                kind: ExprKind::TypeValue(Ty::Ptr(Box::new(inner_ty))),
+            });
+        }
+        let ty = match &target.ty {
+            Ty::Ptr(inner) => (**inner).clone(),
+            other => {
+                return Err(Error {
+                    span: target.span,
+                    kind: ErrorKind::NotDereferencable { found: other.clone() },
+                });
+            }
+        };
+        Ok(Expr {
+            span,
+            ty,
+            kind: ExprKind::Deref(Box::new(target)),
+        })
+    }
+
+    fn lower_tuple(
+        &mut self,
+        elems: Vec<ast::Expr>,
+        span: crate::lexer::types::Span,
+    ) -> Result<Expr, Error> {
+        let lowered: Vec<Expr> = elems
+            .into_iter()
+            .map(|el| self.lower_expr(el))
+            .collect::<Result<_, _>>()?;
+        // In `#comptime` context, `(Int, Int)` parses as a tuple of
+        // TypeValues. Collapse to a single TypeValue of the tuple type so
+        // `K == (Int, Int)` evaluates as a type-equality check (mirrors
+        // the `*u8` handling in the Deref arm).
+        if !lowered.is_empty()
+            && lowered.iter().all(|e| matches!(e.kind, ExprKind::TypeValue(_)))
+        {
+            let elem_tys: Vec<Ty> = lowered
+                .into_iter()
+                .map(|e| match e.kind {
+                    ExprKind::TypeValue(t) => t,
+                    _ => unreachable!("checked by all() above"),
+                })
+                .collect();
+            return Ok(Expr {
+                span,
+                ty: Ty::Unit,
+                kind: ExprKind::TypeValue(Ty::Tuple(elem_tys)),
+            });
+        }
+        let ty = Ty::Tuple(lowered.iter().map(|el| el.ty.clone()).collect());
+        Ok(Expr {
+            span,
+            ty,
+            kind: ExprKind::Tuple(lowered),
+        })
+    }
+
     fn lower_call_kind(
         &mut self,
         callee: ast::Expr,
@@ -621,7 +665,29 @@ impl Lower {
                 .iter()
                 .map(|t| self.lower_type(t))
                 .collect::<Result<_, _>>()?;
-            let fn_id = self.resolve_overload(&name, &arg_tys, span)?;
+            // Explicit `<T1, T2, ...>` narrows the candidate set by arity
+            // first — without this, when arg types are typevars (e.g. a
+            // generic helper calls `eq<A>(a.0, b.0)`), both a non-generic
+            // and a generic overload of `eq` can both unify and the
+            // resolver flags the call ambiguous.
+            let fn_id = if !explicit_type_args.is_empty() {
+                let arity = explicit_type_args.len();
+                let candidates: Vec<crate::hir::types::LocalId> = self
+                    .overloads
+                    .get(&name)
+                    .iter()
+                    .flat_map(|ids| ids.iter())
+                    .copied()
+                    .filter(|id| self.template_type_var_count(*id) == Some(arity))
+                    .collect();
+                if candidates.len() == 1 {
+                    candidates[0]
+                } else {
+                    self.resolve_overload(&name, &arg_tys, span)?
+                }
+            } else {
+                self.resolve_overload(&name, &arg_tys, span)?
+            };
             let callee = Expr {
                 span,
                 ty: self.bindings[&fn_id].clone(),

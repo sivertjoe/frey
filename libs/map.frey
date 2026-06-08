@@ -264,12 +264,41 @@ let eq_int = (a: Int, b: Int) -> Int {
     if a == b { 1 } else { 0 }
 };
 
+// --- tuple hashing/eq -------------------------------------------------------
+// `hash_pair` / `eq_pair` are explicit, recursively-dispatched helpers
+// for any 2-tuple whose components are themselves `hash`/`eq` supported.
+// Use them via `init_with` for tuple keys that the comptime dispatch
+// below doesn't enumerate (e.g. unusual mixes).
+//
+// `31 * a + b` is the canonical Java-style pair hash — cheap, decent
+// distribution for small bucket counts. Not cryptographic.
+
+let hash_pair = <$A, $B>(t: (A, B)) -> Int {
+    hash<A>(t.0) * 31 + hash<B>(t.1)
+};
+
+let eq_pair = <$A, $B>(a: (A, B), b: (A, B)) -> Int {
+    if eq<A>(a.0, b.0) {
+        eq<B>(a.1, b.1)
+    } else {
+        0
+    }
+};
+
 #comptime
 let hash = <$K>(k: K) -> Int {
     if K == *u8 {
         hash_cstr(k)
     } else if K == Int {
         hash_int(k)
+    } else if K == (Int, Int) {
+        hash_pair<Int, Int>(k)
+    } else if K == (*u8, Int) {
+        hash_pair<*u8, Int>(k)
+    } else if K == (Int, *u8) {
+        hash_pair<Int, *u8>(k)
+    } else if K == (*u8, *u8) {
+        hash_pair<*u8, *u8>(k)
     } else {
         comperror("hash: unsupported key type");
         0
@@ -282,6 +311,14 @@ let eq = <$K>(a: K, b: K) -> Int {
         eq_cstr(a, b)
     } else if K == Int {
         eq_int(a, b)
+    } else if K == (Int, Int) {
+        eq_pair<Int, Int>(a, b)
+    } else if K == (*u8, Int) {
+        eq_pair<*u8, Int>(a, b)
+    } else if K == (Int, *u8) {
+        eq_pair<Int, *u8>(a, b)
+    } else if K == (*u8, *u8) {
+        eq_pair<*u8, *u8>(a, b)
     } else {
         comperror("eq: unsupported key type");
         0
