@@ -107,7 +107,10 @@ fn report(sources: &modules::SourceMap, span: Span, message: &str) {
 
     // Find which file this (global) offset belongs to; fall back to a bare
     // message for synthetic spans with no source.
-    let Some(file) = sources.file_for_offset(span.start.offset).filter(|_| line_num > 0) else {
+    let Some(file) = sources
+        .file_for_offset(span.start.offset)
+        .filter(|_| line_num > 0)
+    else {
         eprintln!("{red}error{reset}: {message}");
         return;
     };

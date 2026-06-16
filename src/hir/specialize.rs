@@ -10,12 +10,10 @@ use crate::{
         coerce::coerce_int_literal,
         error::{Error, ErrorKind},
         generics::{ty_has_typevars, unify},
-        lower::{ Lower, mangle_specialization, mangle_struct_specialization,
-            unit_expr,
-        },
+        lower::{Lower, mangle_specialization, mangle_struct_specialization, unit_expr},
         types::{
-            Block, BlockItem, Const, Declaration, Expr, ExprKind, Function, LocalId, Param, StatementKind,
-            StructDef, Ty,
+            Block, BlockItem, Const, Declaration, Expr, ExprKind, Function, LocalId, Param,
+            StatementKind, StructDef, Ty,
         },
     },
     lexer::types::Span,
@@ -191,7 +189,6 @@ impl Lower {
             }
         }
     }
-
 
     pub(super) fn specialize_struct(
         &mut self,
@@ -408,11 +405,8 @@ impl Lower {
         }
 
         // Fall back to the hint for any slot that arg-unification didn't bind.
-        let hint_args = enum_type_args_from_hint(
-            &enum_template_name,
-            hint,
-            &self.enum_template_origin,
-        );
+        let hint_args =
+            enum_type_args_from_hint(&enum_template_name, hint, &self.enum_template_origin);
         let mut resolved_args = Vec::with_capacity(template.type_var_ids.len());
         for (i, tv) in template.type_var_ids.iter().enumerate() {
             let t = subst.get(tv).cloned().or_else(|| {
@@ -471,7 +465,6 @@ impl Lower {
             },
         }))
     }
-
 
     pub(super) fn substitute_ty(&mut self, ty: &Ty, subst: &HashMap<TypeVarId, Ty>) -> Ty {
         match ty {
@@ -555,7 +548,6 @@ impl Lower {
             _ => ty.clone(),
         }
     }
-
 
     pub(super) fn specialize_call(
         &mut self,
@@ -726,7 +718,6 @@ impl Lower {
         Ok(new_id)
     }
 
-
     pub(super) fn substitute_block(
         &mut self,
         block: &mut Block,
@@ -844,9 +835,7 @@ impl Lower {
                     let template_args: Vec<Ty> = template
                         .type_var_ids
                         .iter()
-                        .map(|tv| {
-                            subst.get(tv).cloned().unwrap_or(Ty::TypeVar(*tv))
-                        })
+                        .map(|tv| subst.get(tv).cloned().unwrap_or(Ty::TypeVar(*tv)))
                         .collect();
                     if !template_args.iter().any(ty_has_typevars)
                         && template_args.len() == template.type_var_ids.len()
@@ -1025,12 +1014,8 @@ impl Lower {
                     *type_args = substituted;
                 } else {
                     let span = e.span;
-                    let specialized = self.specialize_call(
-                        *template_id,
-                        &[],
-                        &substituted,
-                        span,
-                    )?;
+                    let specialized =
+                        self.specialize_call(*template_id, &[], &substituted, span)?;
                     let fn_ty = self.bindings[&specialized].clone();
                     e.kind = ExprKind::Local(specialized);
                     e.ty = fn_ty;
@@ -1063,4 +1048,3 @@ fn enum_type_args_from_hint(
         _ => None,
     }
 }
-

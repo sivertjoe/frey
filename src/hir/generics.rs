@@ -8,9 +8,9 @@ pub fn ty_has_typevars(ty: &Ty) -> bool {
         Ty::TypeVar(_) => true,
         Ty::Ptr(inner) => ty_has_typevars(inner),
         Ty::Array { element, .. } => ty_has_typevars(element),
-        Ty::Function { params, return_ty, .. } => {
-            params.iter().any(ty_has_typevars) || ty_has_typevars(return_ty)
-        }
+        Ty::Function {
+            params, return_ty, ..
+        } => params.iter().any(ty_has_typevars) || ty_has_typevars(return_ty),
         Ty::Closure { params, return_ty } => {
             params.iter().any(ty_has_typevars) || ty_has_typevars(return_ty)
         }
@@ -30,7 +30,9 @@ pub fn collect_typevars(ty: &Ty, out: &mut Vec<TypeVarId>) {
         }
         Ty::Ptr(inner) => collect_typevars(inner, out),
         Ty::Array { element, .. } => collect_typevars(element, out),
-        Ty::Function { params, return_ty, .. } => {
+        Ty::Function {
+            params, return_ty, ..
+        } => {
             for p in params {
                 collect_typevars(p, out);
             }

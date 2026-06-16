@@ -76,18 +76,27 @@ pub enum Ty {
         params: Vec<Ty>,
         return_ty: Box<Ty>,
     },
-    Array { element: Box<Ty>, count: usize },
+    Array {
+        element: Box<Ty>,
+        count: usize,
+    },
     Ptr(Box<Ty>),
     Struct(String),
     TypeVar(TypeVarId),
-    GenericStruct { name: String, args: Vec<Ty> },
+    GenericStruct {
+        name: String,
+        args: Vec<Ty>,
+    },
     /// Anonymous tuple of two-or-more element types.
     Tuple(Vec<Ty>),
     /// Specialized tagged union; the string is its mangled name in `enums`.
     Enum(String),
     /// Generic enum applied to args that still contain TypeVars. Collapses to
     /// `Ty::Enum` once every arg is concrete.
-    GenericEnum { name: String, args: Vec<Ty> },
+    GenericEnum {
+        name: String,
+        args: Vec<Ty>,
+    },
 }
 
 impl Ty {
@@ -344,8 +353,7 @@ impl fmt::Debug for HirPattern {
                 variant_index,
                 bindings,
             } => {
-                let names: Vec<&str> =
-                    bindings.iter().map(|(n, _, _)| n.as_str()).collect();
+                let names: Vec<&str> = bindings.iter().map(|(n, _, _)| n.as_str()).collect();
                 write!(
                     f,
                     "{}::#{} ({})",

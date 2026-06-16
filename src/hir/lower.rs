@@ -8,8 +8,8 @@ use crate::{
         error::{Error, ErrorKind},
         generics::{collect_typevars, ty_has_typevars},
         types::{
-            Block, Const, Declaration, Expr, ExprKind, Function, LocalId, LocalIdGen, Param, Program,
-            StructDef, Ty,
+            Block, Const, Declaration, Expr, ExprKind, Function, LocalId, LocalIdGen, Param,
+            Program, StructDef, Ty,
         },
     },
     lexer::types::Span,
@@ -170,7 +170,11 @@ impl Lower {
     /// Declares each name from a `<$K, $V>` clause as a fresh type variable in
     /// the current type-var scope, so later bare references (`K`, `V`) resolve.
     /// A type-var scope must already be pushed.
-    pub(super) fn declare_type_params(&mut self, names: &[String], span: Span) -> Result<(), Error> {
+    pub(super) fn declare_type_params(
+        &mut self,
+        names: &[String],
+        span: Span,
+    ) -> Result<(), Error> {
         for name in names {
             if self.structs.contains_key(name) || self.struct_templates.contains_key(name) {
                 return Err(Error {
@@ -490,7 +494,6 @@ impl Lower {
         })
     }
 
-
     /// If `decl` is a function whose signature contains a TypeVar, move it
     /// out of regular declarations into the generic-templates registry.
     /// Returns true if the declaration was consumed.
@@ -600,7 +603,10 @@ impl Lower {
         Ok(())
     }
 
-    pub(super) fn lower_declaration(&mut self, d: ast::Declaration) -> Result<Option<Declaration>, Error> {
+    pub(super) fn lower_declaration(
+        &mut self,
+        d: ast::Declaration,
+    ) -> Result<Option<Declaration>, Error> {
         // Top-level functions were pre-registered (by node id, so overloaded
         // names still find the right id). Everything else is a fresh binding.
         let pre_registered_id = if matches!(
@@ -618,9 +624,7 @@ impl Lower {
         // re-binds the name to a fresh `LocalId`; previous uses retain
         // their old id, and the scope entry simply points at the new one.
         let is_top_level = self.scopes.len() == 1;
-        if is_top_level
-            && pre_registered_id.is_none()
-            && self.current_scope().contains_key(&d.name)
+        if is_top_level && pre_registered_id.is_none() && self.current_scope().contains_key(&d.name)
         {
             return Err(Error {
                 span: d.span,
@@ -869,8 +873,6 @@ impl Lower {
             ast::UnaryOperator::Minus => UnaryOperator::Minus,
         }
     }
-
-
 }
 
 pub(super) fn is_place_kind(kind: &ExprKind) -> bool {
@@ -896,11 +898,9 @@ pub(super) fn mangle_specialization(name: &str, tys: &[Ty]) -> String {
     s
 }
 
-
 pub(super) fn mangle_struct_specialization(name: &str, tys: &[Ty]) -> String {
     mangle_specialization(name, tys)
 }
-
 
 impl Lower {
     pub(super) fn current_scope(&self) -> &HashMap<String, LocalId> {
@@ -925,7 +925,6 @@ impl Lower {
         }
         None
     }
-
 }
 
 pub(super) fn unit_expr(span: crate::lexer::types::Span) -> Expr {

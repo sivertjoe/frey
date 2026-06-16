@@ -212,7 +212,11 @@ impl Parser {
             first.span.join(last.span)
         } else {
             // declarations is empty, so imports is not (checked above).
-            imports.first().unwrap().span.join(imports.last().unwrap().span)
+            imports
+                .first()
+                .unwrap()
+                .span
+                .join(imports.last().unwrap().span)
         };
         Ok(Program {
             span,
@@ -1316,11 +1320,7 @@ impl Parser {
             TokenKind::At => {
                 let start = tok.span;
                 self.iter.consume();
-                let name_span = self
-                    .iter
-                    .peek()
-                    .expect("lexer emits eof")
-                    .span;
+                let name_span = self.iter.peek().expect("lexer emits eof").span;
                 let name = self.ident()?;
                 return Ok(Expr {
                     id: self.id_gen.fresh(),

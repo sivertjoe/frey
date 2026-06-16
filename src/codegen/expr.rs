@@ -38,9 +38,10 @@ impl<'ctx> Codegen<'ctx> {
                 if let Some(func) = self.functions.get(&id) {
                     return Ok(func.as_global_value().as_pointer_value().into());
                 }
-                let ptr = *self.locals.get(&id).unwrap_or_else(|| {
-                    panic!("missing local {id:?} ty={:?}", expr.ty)
-                });
+                let ptr = *self
+                    .locals
+                    .get(&id)
+                    .unwrap_or_else(|| panic!("missing local {id:?} ty={:?}", expr.ty));
                 let llvm_ty = self.lower_ty(&expr.ty);
                 Ok(self.builder.build_load(llvm_ty, ptr, "")?)
             }
@@ -257,9 +258,7 @@ impl<'ctx> Codegen<'ctx> {
                             let predicate = match op {
                                 BinaryOperator::Eq => inkwell::IntPredicate::EQ,
                                 BinaryOperator::Ne => inkwell::IntPredicate::NE,
-                                _ => unreachable!(
-                                    "type-checker only permits Eq/Ne on pointers"
-                                ),
+                                _ => unreachable!("type-checker only permits Eq/Ne on pointers"),
                             };
                             self.builder.build_int_compare(
                                 predicate,
@@ -422,11 +421,7 @@ impl<'ctx> Codegen<'ctx> {
                         match arg_ty {
                             Ty::Float | Ty::F32 => self
                                 .builder
-                                .build_float_ext(
-                                    v.into_float_value(),
-                                    self.context.f64_type(),
-                                    "",
-                                )?
+                                .build_float_ext(v.into_float_value(), self.context.f64_type(), "")?
                                 .into(),
                             Ty::I8 => self
                                 .builder
@@ -484,8 +479,7 @@ impl<'ctx> Codegen<'ctx> {
                         // always takes env as its first parameter.
                         if let Ty::Closure { params, return_ty } = &callee.ty {
                             use crate::hir::types::{LocalId, Param as HirParam};
-                            let mut param_tys: Vec<Ty> =
-                                Vec::with_capacity(params.len() + 1);
+                            let mut param_tys: Vec<Ty> = Vec::with_capacity(params.len() + 1);
                             param_tys.push(Ty::Ptr(Box::new(Ty::U8)));
                             param_tys.extend(params.iter().cloned());
                             let placeholder_id = LocalId::placeholder();
@@ -500,9 +494,7 @@ impl<'ctx> Codegen<'ctx> {
                                 .collect();
                             let fn_ty = self.lower_fn_type(&code_params, return_ty, false);
                             let closure_val = self.lower_expr(*callee)?.into_struct_value();
-                            let env_val = self
-                                .builder
-                                .build_extract_value(closure_val, 0, "")?;
+                            let env_val = self.builder.build_extract_value(closure_val, 0, "")?;
                             let code_val = self
                                 .builder
                                 .build_extract_value(closure_val, 1, "")?
@@ -580,9 +572,9 @@ impl<'ctx> Codegen<'ctx> {
             ExprKind::ExternFunction { .. } => {
                 unreachable!("extern function declarations are top-level, not expressions")
             }
-            ExprKind::DeferredFunctionRef { .. } => unreachable!(
-                "deferred function references are resolved during specialization"
-            ),
+            ExprKind::DeferredFunctionRef { .. } => {
+                unreachable!("deferred function references are resolved during specialization")
+            }
             ExprKind::TypeValue(_) | ExprKind::CompError(_) => {
                 unreachable!("comptime-only nodes are eliminated during specialization")
             }
@@ -590,8 +582,7 @@ impl<'ctx> Codegen<'ctx> {
                 let env_val = self.lower_expr(*env)?;
                 let code_val = self.lower_expr(*code)?;
                 let closure_ty = self.closure_llvm_type();
-                let agg: inkwell::values::AggregateValueEnum<'ctx> =
-                    closure_ty.get_undef().into();
+                let agg: inkwell::values::AggregateValueEnum<'ctx> = closure_ty.get_undef().into();
                 let agg = self.builder.build_insert_value(agg, env_val, 0, "")?;
                 let agg = self.builder.build_insert_value(agg, code_val, 1, "")?;
                 Ok(agg.into_struct_value().into())
@@ -610,9 +601,7 @@ impl<'ctx> Codegen<'ctx> {
         let enum_llvm_ty = self.enum_llvm[enum_name];
         let slot = self.builder.build_alloca(enum_llvm_ty, "")?;
 
-        let tag_ptr = self
-            .builder
-            .build_struct_gep(enum_llvm_ty, slot, 0, "")?;
+        let tag_ptr = self.builder.build_struct_gep(enum_llvm_ty, slot, 0, "")?;
         let tag_val = self
             .context
             .i32_type()
@@ -620,9 +609,7 @@ impl<'ctx> Codegen<'ctx> {
         self.builder.build_store(tag_ptr, tag_val)?;
 
         if !args.is_empty() {
-            let payload_ptr = self
-                .builder
-                .build_struct_gep(enum_llvm_ty, slot, 1, "")?;
+            let payload_ptr = self.builder.build_struct_gep(enum_llvm_ty, slot, 1, "")?;
             let elem_tys: Vec<Ty> = args.iter().map(|a| a.ty.clone()).collect();
             let variant_struct = self.tuple_llvm_type(&elem_tys);
             let mut agg: inkwell::values::AggregateValueEnum<'ctx> =
@@ -657,17 +644,13 @@ impl<'ctx> Codegen<'ctx> {
         let slot = self.builder.build_alloca(enum_llvm_ty, "")?;
         self.builder.build_store(slot, scrutinee_val)?;
 
-        let tag_ptr = self
-            .builder
-            .build_struct_gep(enum_llvm_ty, slot, 0, "")?;
+        let tag_ptr = self.builder.build_struct_gep(enum_llvm_ty, slot, 0, "")?;
         let tag_val = self
             .builder
             .build_load(self.context.i32_type(), tag_ptr, "")?
             .into_int_value();
         // GEP the payload once, before branching — arms reuse the pointer.
-        let payload_ptr = self
-            .builder
-            .build_struct_gep(enum_llvm_ty, slot, 1, "")?;
+        let payload_ptr = self.builder.build_struct_gep(enum_llvm_ty, slot, 1, "")?;
 
         let function = self
             .builder
@@ -707,12 +690,7 @@ impl<'ctx> Codegen<'ctx> {
 
         let cases: Vec<(IntValue<'ctx>, inkwell::basic_block::BasicBlock<'ctx>)> = variant_targets
             .iter()
-            .map(|(tag, bb, _)| {
-                (
-                    self.context.i32_type().const_int(*tag, false),
-                    *bb,
-                )
-            })
+            .map(|(tag, bb, _)| (self.context.i32_type().const_int(*tag, false), *bb))
             .collect();
         self.builder.build_switch(tag_val, default_bb, &cases)?;
 
@@ -731,16 +709,12 @@ impl<'ctx> Codegen<'ctx> {
                 unreachable!();
             };
             if !bindings.is_empty() {
-                let elem_tys: Vec<Ty> =
-                    bindings.iter().map(|(_, _, t)| t.clone()).collect();
+                let elem_tys: Vec<Ty> = bindings.iter().map(|(_, _, t)| t.clone()).collect();
                 let variant_struct = self.tuple_llvm_type(&elem_tys);
                 for (i, (_, local_id, field_ty)) in bindings.iter().enumerate() {
-                    let field_ptr = self.builder.build_struct_gep(
-                        variant_struct,
-                        payload_ptr,
-                        i as u32,
-                        "",
-                    )?;
+                    let field_ptr =
+                        self.builder
+                            .build_struct_gep(variant_struct, payload_ptr, i as u32, "")?;
                     let field_llvm_ty = self.lower_ty(field_ty);
                     let value_slot = self.builder.build_alloca(field_llvm_ty, "")?;
                     let v = self.builder.build_load(field_llvm_ty, field_ptr, "")?;
@@ -1110,12 +1084,9 @@ impl<'ctx> Codegen<'ctx> {
         if is_pointer {
             let p = value.into_pointer_value();
             let null_p = p.get_type().const_null();
-            Ok(self.builder.build_int_compare(
-                inkwell::IntPredicate::NE,
-                p,
-                null_p,
-                "",
-            )?)
+            Ok(self
+                .builder
+                .build_int_compare(inkwell::IntPredicate::NE, p, null_p, "")?)
         } else {
             let v = value.into_int_value();
             let zero = v.get_type().const_zero();

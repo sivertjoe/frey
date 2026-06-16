@@ -10,11 +10,8 @@ use crate::{
         coerce::coerce_int_literal,
         error::{Error, ErrorKind},
         generics::{ty_has_typevars, unify},
-        lower::{ Lower, is_place_kind,
-        },
-        types::{
-            Expr, ExprKind, FunctionCall, LocalId, Ty,
-        },
+        lower::{Lower, is_place_kind},
+        types::{Expr, ExprKind, FunctionCall, LocalId, Ty},
     },
     lexer::types::Span,
 };
@@ -78,7 +75,8 @@ impl Lower {
             let concrete = !arg_tys.iter().any(ty_has_typevars)
                 && !explicit_type_args.iter().any(ty_has_typevars);
             if concrete {
-                let new_id = self.specialize_call(callee_id, &arg_tys, &explicit_type_args, span)?;
+                let new_id =
+                    self.specialize_call(callee_id, &arg_tys, &explicit_type_args, span)?;
                 let new_fn_ty = self.bindings[&new_id].clone();
                 let Ty::Function {
                     return_ty: spec_ret,
@@ -114,11 +112,7 @@ impl Lower {
         {
             let mut subst: HashMap<TypeVarId, Ty> = HashMap::new();
             if explicit_type_args.len() == template.type_var_ids.len() {
-                for (tv, t) in template
-                    .type_var_ids
-                    .iter()
-                    .zip(explicit_type_args.iter())
-                {
+                for (tv, t) in template.type_var_ids.iter().zip(explicit_type_args.iter()) {
                     subst.insert(*tv, t.clone());
                 }
             }
@@ -499,7 +493,12 @@ impl Lower {
     }
 
     /// Picks the unique overload of `name` whose parameters accept `arg_tys`.
-    pub(super) fn resolve_overload(&self, name: &str, arg_tys: &[Ty], span: Span) -> Result<LocalId, Error> {
+    pub(super) fn resolve_overload(
+        &self,
+        name: &str,
+        arg_tys: &[Ty],
+        span: Span,
+    ) -> Result<LocalId, Error> {
         let candidates = self.overloads.get(name).cloned().unwrap_or_default();
         let mut matched: Vec<LocalId> = Vec::new();
         for id in candidates {
@@ -627,7 +626,6 @@ impl Lower {
         }
     }
 
-
     pub(super) fn lower_call_args(
         &mut self,
         callee: &Expr,
@@ -649,11 +647,7 @@ impl Lower {
             && let Some(template) = self.templates.get(id)
             && explicit_type_args.len() == template.type_var_ids.len()
         {
-            for (tv, ty) in template
-                .type_var_ids
-                .iter()
-                .zip(explicit_type_args.iter())
-            {
+            for (tv, ty) in template.type_var_ids.iter().zip(explicit_type_args.iter()) {
                 subst.insert(*tv, ty.clone());
             }
         }
@@ -756,4 +750,3 @@ fn try_unify_one(
     )
     .is_ok()
 }
-

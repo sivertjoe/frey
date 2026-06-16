@@ -26,8 +26,11 @@ impl<'ctx> Codegen<'ctx> {
             } => {
                 let fn_type = self.lower_fn_type(params, return_ty, *varargs);
                 let llvm_fn = self.module.get_function(c_name).unwrap_or_else(|| {
-                    self.module
-                        .add_function(c_name, fn_type, Some(inkwell::module::Linkage::External))
+                    self.module.add_function(
+                        c_name,
+                        fn_type,
+                        Some(inkwell::module::Linkage::External),
+                    )
                 });
                 self.functions.insert(decl.id, llvm_fn);
                 self.extern_fn_ids.insert(decl.id);
@@ -92,9 +95,7 @@ impl<'ctx> Codegen<'ctx> {
         // for closures that read captures; we register env's LocalId iff
         // the Function carries one.
         if let Some(env_id) = func.env_param_id {
-            let env_ty = self
-                .context
-                .ptr_type(inkwell::AddressSpace::default());
+            let env_ty = self.context.ptr_type(inkwell::AddressSpace::default());
             let slot = self.builder.build_alloca(env_ty, "__env")?;
             let arg = llvm_fn.get_nth_param(0).unwrap();
             self.builder.build_store(slot, arg)?;

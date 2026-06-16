@@ -162,11 +162,7 @@ impl<'ctx> Codegen<'ctx> {
 
     /// Like `lower_fn_type` but prepends `env: *u8` as the first parameter.
     /// Used for every Frey fn under the closure-uniform calling convention.
-    pub fn lower_fn_type_with_env(
-        &self,
-        params: &[Param],
-        return_ty: &Ty,
-    ) -> FunctionType<'ctx> {
+    pub fn lower_fn_type_with_env(&self, params: &[Param], return_ty: &Ty) -> FunctionType<'ctx> {
         let ptr = self.context.ptr_type(AddressSpace::default());
         let mut param_types: Vec<BasicMetadataTypeEnum<'ctx>> =
             Vec::with_capacity(params.len() + 1);
@@ -210,9 +206,7 @@ impl<'ctx> Codegen<'ctx> {
                 .context
                 .ptr_type(AddressSpace::default())
                 .fn_type(param_types, varargs),
-            Ty::Closure { .. } => self
-                .closure_llvm_type()
-                .fn_type(param_types, varargs),
+            Ty::Closure { .. } => self.closure_llvm_type().fn_type(param_types, varargs),
             Ty::Array { element, count } => self
                 .lower_ty(element)
                 .array_type(*count as u32)

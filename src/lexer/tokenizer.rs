@@ -152,9 +152,7 @@ pub fn tokenize_at(src: &str, base: usize) -> Result<Vec<Token>, Error> {
             }
             '.' => {
                 // `...` (variadic marker — only meaningful in `extern` params).
-                if cursor.peek_second() == Some('.')
-                    && cursor.peek_nth(2) == Some('.')
-                {
+                if cursor.peek_second() == Some('.') && cursor.peek_nth(2) == Some('.') {
                     let start = cursor.position();
                     cursor.bump();
                     cursor.bump();

@@ -145,7 +145,9 @@ pub enum ErrorKind {
     /// `let x;` — no value and no `: T`, nothing to zero-initialize against.
     MissingTypeForZeroInit,
     /// `@NAME` referenced an intrinsic the compiler doesn't recognize.
-    UnknownIntrinsic { name: String },
+    UnknownIntrinsic {
+        name: String,
+    },
     /// `extern (...)` was used outside a top-level `let name = extern (...);`.
     ExternMustBeTopLevel,
     /// `null` was used in a position where the expected pointer type isn't

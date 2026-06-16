@@ -1,6 +1,6 @@
 use crate::hir::types::{
-    BinaryOperator, Block, BlockItem, Declaration, Expr, ExprKind, Function, FunctionCall,
-    Program, Statement, StatementKind, Ty, UnaryOperator,
+    BinaryOperator, Block, BlockItem, Declaration, Expr, ExprKind, Function, FunctionCall, Program,
+    Statement, StatementKind, Ty, UnaryOperator,
 };
 use crate::semantics::error::{Error, ErrorKind};
 
@@ -501,4 +501,3 @@ fn is_addressable(e: &Expr) -> bool {
             | ExprKind::TupleField { .. }
     )
 }
-

@@ -1018,10 +1018,7 @@ mod tests {
 
     #[test]
     fn tokenizes_null_keyword() {
-        assert_eq!(
-            kinds("null"),
-            vec![TokenKind::Null, TokenKind::Eof]
-        );
+        assert_eq!(kinds("null"), vec![TokenKind::Null, TokenKind::Eof]);
     }
 
     #[test]

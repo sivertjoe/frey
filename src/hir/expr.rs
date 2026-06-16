@@ -10,14 +10,10 @@ use crate::{
         coerce::{coerce_int_literal, coerce_through_tails},
         error::{Error, ErrorKind},
         generics::{collect_typevars, ty_has_typevars, unify},
-        lower::{ GenericTemplate,
-            Lower, end_of,
-            unit_expr,
-        },
+        lower::{GenericTemplate, Lower, end_of, unit_expr},
         types::{
-            Block, BlockItem, Const, Declaration, Expr, ExprKind, Function,
-            IntrinsicKind, LocalId, Param, Statement, StatementKind,
-            StructDef, Ty,
+            Block, BlockItem, Const, Declaration, Expr, ExprKind, Function, IntrinsicKind, LocalId,
+            Param, Statement, StatementKind, StructDef, Ty,
         },
     },
     lexer::types::Span,
@@ -293,9 +289,7 @@ impl Lower {
                     },
                 })
             }
-            ast::ExprKind::Field { target, name } => {
-                self.lower_field_access(*target, name, e.span)
-            }
+            ast::ExprKind::Field { target, name } => self.lower_field_access(*target, name, e.span),
             ast::ExprKind::Tuple(elems) => self.lower_tuple(elems, e.span),
             ast::ExprKind::TupleField { target, index } => {
                 self.lower_tuple_field(*target, index, e.span)
@@ -363,8 +357,7 @@ impl Lower {
 
         // Variant names shadow locals — `None` is reserved.
         if self.variant_constructors.contains_key(&name)
-            && let Some(expr) =
-                self.try_lower_variant_call(&name, &[], Vec::new(), span, hint)?
+            && let Some(expr) = self.try_lower_variant_call(&name, &[], Vec::new(), span, hint)?
         {
             return Ok(expr);
         }
@@ -449,14 +442,19 @@ impl Lower {
             other => {
                 return Err(Error {
                     span: target.span,
-                    kind: ErrorKind::NotATuple { found: other.clone() },
+                    kind: ErrorKind::NotATuple {
+                        found: other.clone(),
+                    },
                 });
             }
         };
         if index >= elems.len() {
             return Err(Error {
                 span,
-                kind: ErrorKind::TupleIndexOutOfRange { len: elems.len(), index },
+                kind: ErrorKind::TupleIndexOutOfRange {
+                    len: elems.len(),
+                    index,
+                },
             });
         }
         let field_ty = elems[index].clone();
@@ -531,7 +529,9 @@ impl Lower {
             other => {
                 return Err(Error {
                     span: target.span,
-                    kind: ErrorKind::NotDereferencable { found: other.clone() },
+                    kind: ErrorKind::NotDereferencable {
+                        found: other.clone(),
+                    },
                 });
             }
         };
@@ -556,7 +556,9 @@ impl Lower {
         // `K == (Int, Int)` evaluates as a type-equality check (mirrors
         // the `*u8` handling in the Deref arm).
         if !lowered.is_empty()
-            && lowered.iter().all(|e| matches!(e.kind, ExprKind::TypeValue(_)))
+            && lowered
+                .iter()
+                .all(|e| matches!(e.kind, ExprKind::TypeValue(_)))
         {
             let elem_tys: Vec<Ty> = lowered
                 .into_iter()
@@ -630,9 +632,7 @@ impl Lower {
             && self.variant_constructors.contains_key(n)
         {
             let name = n.clone();
-            if let Some(expr) =
-                self.try_lower_variant_call(&name, &type_args, args, span, hint)?
-            {
+            if let Some(expr) = self.try_lower_variant_call(&name, &type_args, args, span, hint)? {
                 return Ok(expr);
             }
             unreachable!("variant_constructors entry guarantees Ok(Some)");
@@ -733,7 +733,8 @@ impl Lower {
         // path so they pick up the same deferred-specialization logic as
         // bare `None` and `Ok(x)`.
         if self.variant_constructors.contains_key(&name)
-            && let Some(expr) = self.try_lower_variant_call(&name, &type_args, Vec::new(), span, None)?
+            && let Some(expr) =
+                self.try_lower_variant_call(&name, &type_args, Vec::new(), span, None)?
         {
             return Ok(expr);
         }
@@ -801,8 +802,10 @@ impl Lower {
         for (tv, t) in type_var_ids.iter().zip(lowered_args.iter()) {
             subst.insert(*tv, t.clone());
         }
-        let result_param_tys: Vec<Ty> =
-            param_tys.iter().map(|p| self.substitute_ty(p, &subst)).collect();
+        let result_param_tys: Vec<Ty> = param_tys
+            .iter()
+            .map(|p| self.substitute_ty(p, &subst))
+            .collect();
         let result_return_ty = self.substitute_ty(&return_ty, &subst);
         let fn_ty = Ty::Function {
             params: result_param_tys,
@@ -812,8 +815,8 @@ impl Lower {
         // Specialize now only when both (a) the args are concrete and (b) the
         // template's body is available. Otherwise emit a DeferredFunctionRef
         // the substitution pass will resolve.
-        let deferable = lowered_args.iter().any(ty_has_typevars)
-            || !self.templates.contains_key(&template_id);
+        let deferable =
+            lowered_args.iter().any(ty_has_typevars) || !self.templates.contains_key(&template_id);
         if deferable {
             return Ok(Expr {
                 span,
@@ -1147,7 +1150,9 @@ impl Lower {
         // Zero-param closures don't need a hint — there's nothing to infer
         // for params, and the return type falls out of the body.
         let (hint_params, hint_return): (&[Ty], Option<&Ty>) = match hint {
-            Some(Ty::Closure { params, return_ty }) => (params.as_slice(), Some(return_ty.as_ref())),
+            Some(Ty::Closure { params, return_ty }) => {
+                (params.as_slice(), Some(return_ty.as_ref()))
+            }
             Some(Ty::Function {
                 params, return_ty, ..
             }) => (params.as_slice(), Some(return_ty.as_ref())),
@@ -1216,8 +1221,8 @@ impl Lower {
         };
         let body_result = self.lower_expr_with_hint(body, return_hint.as_ref());
 
-        let ctx = std::mem::replace(&mut self.closure_capture_ctx, prev_ctx)
-            .expect("ctx was set above");
+        let ctx =
+            std::mem::replace(&mut self.closure_capture_ctx, prev_ctx).expect("ctx was set above");
         self.leave_scope();
         let body_expr = body_result?;
 
@@ -1262,7 +1267,11 @@ impl Lower {
         };
         // Only flag env_param_id when there are captures — capture-free
         // closures don't read env, so codegen can skip registering it.
-        let env_param_id_for_func = if has_captures { Some(env_param_id) } else { None };
+        let env_param_id_for_func = if has_captures {
+            Some(env_param_id)
+        } else {
+            None
+        };
         let func = Function {
             params: all_params,
             return_ty: return_ty.clone(),
@@ -1407,7 +1416,6 @@ impl Lower {
         }
     }
 
-
     pub(super) fn lower_block(&mut self, b: ast::Block) -> Result<Block, Error> {
         self.lower_block_with_hint(b, None)
     }
@@ -1480,7 +1488,6 @@ impl Lower {
         Ok(Statement { span: s.span, kind })
     }
 
-
     pub(super) fn lower_intrinsic(
         &mut self,
         kind: IntrinsicKind,
@@ -1526,7 +1533,6 @@ impl Lower {
             },
         })
     }
-
 
     pub(super) fn lower_struct_literal(
         &mut self,
@@ -1808,7 +1814,10 @@ impl Lower {
             }
             return Ok(Expr {
                 span,
-                ty: Ty::GenericStruct { name: template.name.clone(), args },
+                ty: Ty::GenericStruct {
+                    name: template.name.clone(),
+                    args,
+                },
                 kind: ExprKind::StructLiteral { fields: ordered },
             });
         }
@@ -1835,7 +1844,6 @@ impl Lower {
             kind: ExprKind::StructLiteral { fields: ordered },
         })
     }
-
 }
 
 /// If `cond` is a compile-time constant boolean (e.g. `@TARGET_OS == "x"`
@@ -1866,9 +1874,7 @@ fn block_has_typevars(block: &Block) -> bool {
                 }
             }
             BlockItem::Statement(s) => match &s.kind {
-                StatementKind::Expr(e)
-                | StatementKind::Return(e)
-                | StatementKind::Defer(e) => {
+                StatementKind::Expr(e) | StatementKind::Return(e) | StatementKind::Defer(e) => {
                     if expr_has_typevars(e) {
                         return true;
                     }
@@ -1885,13 +1891,15 @@ fn expr_has_typevars(e: &Expr) -> bool {
         return true;
     }
     match &e.kind {
-        ExprKind::Cast { target, expr } => {
-            ty_has_typevars(target) || expr_has_typevars(expr)
-        }
+        ExprKind::Cast { target, expr } => ty_has_typevars(target) || expr_has_typevars(expr),
         ExprKind::Unary { operand, .. } => expr_has_typevars(operand),
         ExprKind::Binary { lhs, rhs, .. } => expr_has_typevars(lhs) || expr_has_typevars(rhs),
         ExprKind::Block(b) => block_has_typevars(b),
-        ExprKind::If { condition, then_branch, else_branch } => {
+        ExprKind::If {
+            condition,
+            then_branch,
+            else_branch,
+        } => {
             expr_has_typevars(condition)
                 || expr_has_typevars(then_branch)
                 || expr_has_typevars(else_branch)
@@ -1899,16 +1907,14 @@ fn expr_has_typevars(e: &Expr) -> bool {
         ExprKind::While { condition, body } => {
             expr_has_typevars(condition) || block_has_typevars(body)
         }
-        ExprKind::Assign { target, value } => {
-            expr_has_typevars(target) || expr_has_typevars(value)
-        }
+        ExprKind::Assign { target, value } => expr_has_typevars(target) || expr_has_typevars(value),
         ExprKind::Array(items) => items.iter().any(expr_has_typevars),
-        ExprKind::Subscript { expr, index } => {
-            expr_has_typevars(expr) || expr_has_typevars(index)
-        }
+        ExprKind::Subscript { expr, index } => expr_has_typevars(expr) || expr_has_typevars(index),
         ExprKind::Ref(t) | ExprKind::Deref(t) => expr_has_typevars(t),
         ExprKind::StructLiteral { fields } => fields.iter().any(|(_, v)| expr_has_typevars(v)),
-        ExprKind::Field { target, .. } | ExprKind::TupleField { target, .. } => expr_has_typevars(target),
+        ExprKind::Field { target, .. } | ExprKind::TupleField { target, .. } => {
+            expr_has_typevars(target)
+        }
         ExprKind::Tuple(es) => es.iter().any(expr_has_typevars),
         ExprKind::Call(call) => {
             expr_has_typevars(&call.callee) || call.args.iter().any(expr_has_typevars)
@@ -1920,9 +1926,7 @@ fn expr_has_typevars(e: &Expr) -> bool {
         ExprKind::Match { scrutinee, arms } => {
             expr_has_typevars(scrutinee) || arms.iter().any(|a| expr_has_typevars(&a.body))
         }
-        ExprKind::MakeClosure { env, code } => {
-            expr_has_typevars(env) || expr_has_typevars(code)
-        }
+        ExprKind::MakeClosure { env, code } => expr_has_typevars(env) || expr_has_typevars(code),
         ExprKind::ZeroInit(ty) => ty_has_typevars(ty),
         _ => false,
     }
@@ -1936,9 +1940,9 @@ fn collect_typevars_in_block(block: &Block, out: &mut Vec<TypeVarId>) {
                 collect_typevars_in_expr(&d.value, out);
             }
             BlockItem::Statement(s) => match &s.kind {
-                StatementKind::Expr(e)
-                | StatementKind::Return(e)
-                | StatementKind::Defer(e) => collect_typevars_in_expr(e, out),
+                StatementKind::Expr(e) | StatementKind::Return(e) | StatementKind::Defer(e) => {
+                    collect_typevars_in_expr(e, out)
+                }
                 StatementKind::Break => {}
             },
         }
@@ -1966,7 +1970,11 @@ fn collect_typevars_in_expr(e: &Expr, out: &mut Vec<TypeVarId>) {
             collect_typevars_in_expr(rhs, out);
         }
         ExprKind::Block(b) => collect_typevars_in_block(b, out),
-        ExprKind::If { condition, then_branch, else_branch } => {
+        ExprKind::If {
+            condition,
+            then_branch,
+            else_branch,
+        } => {
             collect_typevars_in_expr(condition, out);
             collect_typevars_in_expr(then_branch, out);
             collect_typevars_in_expr(else_branch, out);
@@ -1986,7 +1994,9 @@ fn collect_typevars_in_expr(e: &Expr, out: &mut Vec<TypeVarId>) {
         }
         ExprKind::Ref(t) | ExprKind::Deref(t) => collect_typevars_in_expr(t, out),
         ExprKind::StructLiteral { fields } => {
-            for (_, v) in fields { collect_typevars_in_expr(v, out); }
+            for (_, v) in fields {
+                collect_typevars_in_expr(v, out);
+            }
         }
         ExprKind::Field { target, .. } | ExprKind::TupleField { target, .. } => {
             collect_typevars_in_expr(target, out);
@@ -1994,18 +2004,26 @@ fn collect_typevars_in_expr(e: &Expr, out: &mut Vec<TypeVarId>) {
         ExprKind::Tuple(es) => es.iter().for_each(|e| collect_typevars_in_expr(e, out)),
         ExprKind::Call(call) => {
             collect_typevars_in_expr(&call.callee, out);
-            for a in &call.args { collect_typevars_in_expr(a, out); }
+            for a in &call.args {
+                collect_typevars_in_expr(a, out);
+            }
         }
         ExprKind::Intrinsic { args, elem_ty, .. } => {
             collect_typevars(elem_ty, out);
-            for a in args { collect_typevars_in_expr(a, out); }
+            for a in args {
+                collect_typevars_in_expr(a, out);
+            }
         }
         ExprKind::EnumConstruct { args, .. } => {
-            for a in args { collect_typevars_in_expr(a, out); }
+            for a in args {
+                collect_typevars_in_expr(a, out);
+            }
         }
         ExprKind::Match { scrutinee, arms } => {
             collect_typevars_in_expr(scrutinee, out);
-            for a in arms { collect_typevars_in_expr(&a.body, out); }
+            for a in arms {
+                collect_typevars_in_expr(&a.body, out);
+            }
         }
         ExprKind::MakeClosure { env, code } => {
             collect_typevars_in_expr(env, out);
@@ -2118,7 +2136,13 @@ fn rewrite_captures_in_expr(
             rewrite_captures_in_expr(inner, captures_by_id, env_param_id, env_tuple_ty, span);
         }
         ExprKind::Call(call) => {
-            rewrite_captures_in_expr(&mut call.callee, captures_by_id, env_param_id, env_tuple_ty, span);
+            rewrite_captures_in_expr(
+                &mut call.callee,
+                captures_by_id,
+                env_param_id,
+                env_tuple_ty,
+                span,
+            );
             for a in &mut call.args {
                 rewrite_captures_in_expr(a, captures_by_id, env_param_id, env_tuple_ty, span);
             }
@@ -2127,19 +2151,37 @@ fn rewrite_captures_in_expr(
             for item in &mut b.items {
                 match item {
                     BlockItem::Declaration(d) => {
-                        rewrite_captures_in_expr(&mut d.value, captures_by_id, env_param_id, env_tuple_ty, span);
+                        rewrite_captures_in_expr(
+                            &mut d.value,
+                            captures_by_id,
+                            env_param_id,
+                            env_tuple_ty,
+                            span,
+                        );
                     }
                     BlockItem::Statement(s) => match &mut s.kind {
                         StatementKind::Expr(e)
                         | StatementKind::Return(e)
                         | StatementKind::Defer(e) => {
-                            rewrite_captures_in_expr(e, captures_by_id, env_param_id, env_tuple_ty, span);
+                            rewrite_captures_in_expr(
+                                e,
+                                captures_by_id,
+                                env_param_id,
+                                env_tuple_ty,
+                                span,
+                            );
                         }
                         StatementKind::Break => {}
                     },
                 }
             }
-            rewrite_captures_in_expr(&mut b.tail, captures_by_id, env_param_id, env_tuple_ty, span);
+            rewrite_captures_in_expr(
+                &mut b.tail,
+                captures_by_id,
+                env_param_id,
+                env_tuple_ty,
+                span,
+            );
         }
         ExprKind::If {
             condition,
@@ -2147,27 +2189,57 @@ fn rewrite_captures_in_expr(
             else_branch,
         } => {
             rewrite_captures_in_expr(condition, captures_by_id, env_param_id, env_tuple_ty, span);
-            rewrite_captures_in_expr(then_branch, captures_by_id, env_param_id, env_tuple_ty, span);
-            rewrite_captures_in_expr(else_branch, captures_by_id, env_param_id, env_tuple_ty, span);
+            rewrite_captures_in_expr(
+                then_branch,
+                captures_by_id,
+                env_param_id,
+                env_tuple_ty,
+                span,
+            );
+            rewrite_captures_in_expr(
+                else_branch,
+                captures_by_id,
+                env_param_id,
+                env_tuple_ty,
+                span,
+            );
         }
         ExprKind::While { condition, body } => {
             rewrite_captures_in_expr(condition, captures_by_id, env_param_id, env_tuple_ty, span);
             for item in &mut body.items {
                 match item {
                     BlockItem::Declaration(d) => {
-                        rewrite_captures_in_expr(&mut d.value, captures_by_id, env_param_id, env_tuple_ty, span);
+                        rewrite_captures_in_expr(
+                            &mut d.value,
+                            captures_by_id,
+                            env_param_id,
+                            env_tuple_ty,
+                            span,
+                        );
                     }
                     BlockItem::Statement(s) => match &mut s.kind {
                         StatementKind::Expr(e)
                         | StatementKind::Return(e)
                         | StatementKind::Defer(e) => {
-                            rewrite_captures_in_expr(e, captures_by_id, env_param_id, env_tuple_ty, span);
+                            rewrite_captures_in_expr(
+                                e,
+                                captures_by_id,
+                                env_param_id,
+                                env_tuple_ty,
+                                span,
+                            );
                         }
                         StatementKind::Break => {}
                     },
                 }
             }
-            rewrite_captures_in_expr(&mut body.tail, captures_by_id, env_param_id, env_tuple_ty, span);
+            rewrite_captures_in_expr(
+                &mut body.tail,
+                captures_by_id,
+                env_param_id,
+                env_tuple_ty,
+                span,
+            );
         }
         ExprKind::Assign { target, value } => {
             rewrite_captures_in_expr(target, captures_by_id, env_param_id, env_tuple_ty, span);
@@ -2211,7 +2283,13 @@ fn rewrite_captures_in_expr(
         ExprKind::Match { scrutinee, arms } => {
             rewrite_captures_in_expr(scrutinee, captures_by_id, env_param_id, env_tuple_ty, span);
             for arm in arms {
-                rewrite_captures_in_expr(&mut arm.body, captures_by_id, env_param_id, env_tuple_ty, span);
+                rewrite_captures_in_expr(
+                    &mut arm.body,
+                    captures_by_id,
+                    env_param_id,
+                    env_tuple_ty,
+                    span,
+                );
             }
         }
         ExprKind::MakeClosure { env, code } => {

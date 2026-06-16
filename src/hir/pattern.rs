@@ -9,9 +9,7 @@ use crate::{
         coerce::coerce_through_tails,
         error::{Error, ErrorKind},
         lower::Lower,
-        types::{
-            Expr, ExprKind, LocalId, Ty,
-        },
+        types::{Expr, ExprKind, LocalId, Ty},
     },
     lexer::types::Span,
 };
@@ -227,5 +225,4 @@ impl Lower {
             binding_locals,
         ))
     }
-
 }

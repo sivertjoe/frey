@@ -293,10 +293,7 @@ pub enum PatternKind {
     Wildcard,
     /// `Some(x, y)` — bindings is empty for nullary variants in the parser;
     /// bare identifiers parse as `Binding` and disambiguate at lowering.
-    Variant {
-        name: String,
-        bindings: Vec<String>,
-    },
+    Variant { name: String, bindings: Vec<String> },
     /// A bare identifier in pattern position; the lowerer decides if it's a
     /// nullary variant or a fresh binding.
     Binding(String),

@@ -2,8 +2,8 @@
 mod tests {
     use crate::ast::parser::Parser;
     use crate::ast::types::{
-        BinaryOperator, BlockItem, Const, Expr, ExprKind, PatternKind, StatementKind,
-        TypeExprKind, UnaryOperator,
+        BinaryOperator, BlockItem, Const, Expr, ExprKind, PatternKind, StatementKind, TypeExprKind,
+        UnaryOperator,
     };
     use crate::lexer::tokenize;
 
@@ -203,7 +203,10 @@ mod tests {
     fn parses_declaration() {
         let decl = parser("let x = 5;").parse_declaration().unwrap();
         assert_eq!(decl.name, "x");
-        assert!(matches!(decl.value.unwrap().kind, ExprKind::Const(Const::Int(5))));
+        assert!(matches!(
+            decl.value.unwrap().kind,
+            ExprKind::Const(Const::Int(5))
+        ));
     }
 
     #[test]
@@ -1812,9 +1815,7 @@ mod tests {
 
     #[test]
     fn parses_match_multi_payload_pattern() {
-        let expr = parser("match s { Rect(w, h) -> w }")
-            .parse_expr()
-            .unwrap();
+        let expr = parser("match s { Rect(w, h) -> w }").parse_expr().unwrap();
         let ExprKind::Match { arms, .. } = expr.kind else {
             panic!("expected match");
         };
@@ -1992,7 +1993,10 @@ mod tests {
         assert!(c_name.is_none());
         assert!(params.is_empty());
         assert!(!varargs);
-        assert!(matches!(return_ty.expect("return ty").kind, TypeExprKind::Int));
+        assert!(matches!(
+            return_ty.expect("return ty").kind,
+            TypeExprKind::Int
+        ));
     }
 
     #[test]
@@ -2017,10 +2021,7 @@ mod tests {
             .parse_declaration()
             .unwrap();
         let value = decl.value.unwrap();
-        let ExprKind::ExternFunction {
-            c_name, params, ..
-        } = value.kind
-        else {
+        let ExprKind::ExternFunction { c_name, params, .. } = value.kind else {
             panic!("expected extern function");
         };
         assert_eq!(c_name, Some("printf".to_string()));

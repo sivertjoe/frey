@@ -96,15 +96,11 @@ impl<'ctx> Codegen<'ctx> {
                 .max()
                 .unwrap_or(0)
                 .max(1);
-            let payload_ty = self
-                .context
-                .i8_type()
-                .array_type(payload_bytes as u32);
+            let payload_ty = self.context.i8_type().array_type(payload_bytes as u32);
             let tag_ty = self.context.i32_type();
-            let llvm_ty = self.context.struct_type(
-                &[tag_ty.into(), payload_ty.into()],
-                false,
-            );
+            let llvm_ty = self
+                .context
+                .struct_type(&[tag_ty.into(), payload_ty.into()], false);
             self.enum_llvm.insert(name.clone(), llvm_ty);
         }
         for (name, def) in &program.structs {
