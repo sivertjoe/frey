@@ -740,7 +740,7 @@ impl Lower {
         // type at specialization. Whether the resulting concrete type actually
         // supports zero-init (and any later ops on it) is checked then.
         let Some(value_ast) = d.value else {
-            let target = expected.ok_or_else(|| Error {
+            let target = expected.ok_or(Error {
                 span: d.span,
                 kind: ErrorKind::MissingTypeForZeroInit,
             })?;

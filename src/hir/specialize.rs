@@ -742,7 +742,7 @@ impl Lower {
             }
             block.items = new_items;
             if diverged {
-                block.tail = Box::new(unit_expr(block.span));
+                *block.tail = unit_expr(block.span);
             } else {
                 self.substitute_expr(&mut block.tail, subst, local_map)?;
             }

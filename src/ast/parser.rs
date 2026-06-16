@@ -312,11 +312,11 @@ impl Parser {
         };
 
         let span = tok.span.join(next.span);
-        return Ok(TypeExpr {
+        Ok(TypeExpr {
             id: self.id_gen.fresh(),
             span,
             kind: TypeExprKind::Named(format!("${name}")),
-        });
+        })
     }
 
     pub(super) fn parse_ptr_type(&mut self) -> Result<TypeExpr, Error> {
@@ -1304,36 +1304,36 @@ impl Parser {
                     kind: ExprKind::Identifier(name),
                 })
             }
-            TokenKind::Struct => return self.parse_struct_def(),
-            TokenKind::Enum => return self.parse_enum_def(),
-            TokenKind::Match => return self.parse_match(),
-            TokenKind::Extern => return self.parse_extern_function(),
+            TokenKind::Struct => self.parse_struct_def(),
+            TokenKind::Enum => self.parse_enum_def(),
+            TokenKind::Match => self.parse_match(),
+            TokenKind::Extern => self.parse_extern_function(),
             TokenKind::Null => {
                 let span = tok.span;
                 self.iter.consume();
-                return Ok(Expr {
+                Ok(Expr {
                     id: self.id_gen.fresh(),
                     span,
                     kind: ExprKind::Null,
-                });
+                })
             }
             TokenKind::At => {
                 let start = tok.span;
                 self.iter.consume();
                 let name_span = self.iter.peek().expect("lexer emits eof").span;
                 let name = self.ident()?;
-                return Ok(Expr {
+                Ok(Expr {
                     id: self.id_gen.fresh(),
                     span: start.join(name_span),
                     kind: ExprKind::Intrinsic(name),
-                });
+                })
             }
             // A leading generic parameter list introduces a generic function
             // literal: `<$K, $V>(params) -> ret { body }`.
             TokenKind::LessThan => {
                 let start = tok.span;
                 let type_params = self.parse_type_param_list()?;
-                return self.finish_function_literal(start, type_params);
+                self.finish_function_literal(start, type_params)
             }
             TokenKind::LeftBracket => {
                 let start = self.expect(TokenKind::LeftBracket)?.span;
@@ -1688,7 +1688,7 @@ impl Parser {
         if tok.kind == kind {
             Ok(tok)
         } else {
-            Err(Error::unexpected(&tok, &kind.to_string()))
+            Err(Error::unexpected(&tok, kind.to_string()))
         }
     }
 

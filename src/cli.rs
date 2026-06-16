@@ -105,13 +105,12 @@ fn extract_opt_level(args: Vec<OsString>) -> Result<(Vec<OsString>, u8), String>
         };
         match matched {
             Some(n) => {
-                if let Some(prev) = level {
-                    if prev != n {
+                if let Some(prev) = level
+                    && prev != n {
                         return Err(format!(
                             "conflicting optimization levels: -O{prev} and -O{n}"
                         ));
                     }
-                }
                 level = Some(n);
             }
             None => filtered.push(a),

@@ -120,7 +120,7 @@ impl Lower {
                 .variants
                 .iter()
                 .zip(covered.iter())
-                .filter_map(|(v, &c)| (!c).then(|| v.name.clone()))
+                .filter(|&(v, &c)| (!c)).map(|(v, &c)| v.name.clone())
                 .collect();
             if !missing.is_empty() {
                 return Err(Error {

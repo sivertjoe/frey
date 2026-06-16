@@ -130,13 +130,13 @@ impl<'ctx> Codegen<'ctx> {
             max_align = max_align.max(a);
             // pad offset up to a
             if a > 0 {
-                offset = (offset + a - 1) / a * a;
+                offset = offset.div_ceil(a) * a;
             }
             offset += self.approx_size_bytes(t);
         }
         // pad final offset to struct alignment
         if max_align > 0 {
-            offset = (offset + max_align - 1) / max_align * max_align;
+            offset = offset.div_ceil(max_align) * max_align;
         }
         offset
     }
