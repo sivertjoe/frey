@@ -109,6 +109,7 @@ smoke!(collections);
 smoke!(comptime);
 smoke!(shadowing);
 smoke!(strings);
+smoke!(compound_assign);
 
 /// Guards against a `.frey` case being added without a matching `smoke!` line:
 /// every `tests/cases/*.frey` must have a golden `.out` sibling, and the count
@@ -131,6 +132,7 @@ fn every_case_is_registered() {
         "comptime",
         "shadowing",
         "strings",
+        "compound_assign",
     ];
 
     let mut on_disk: Vec<String> = std::fs::read_dir(cases_dir())

@@ -1,0 +1,37 @@
+// Smoke test: compound assignment operators desugar to read-modify-write
+// (`a += b` == `a = a + b`) over identifiers, subscripts, and struct fields.
+
+import "../../libs/io";
+
+let Counter = struct { n: Int };
+
+let main = () -> Int {
+    // Arithmetic compound assignment on a local.
+    let x = 10;
+    x += 5;  print("x += 5  -> % (expect 15)\n", x);
+    x -= 3;  print("x -= 3  -> % (expect 12)\n", x);
+    x *= 2;  print("x *= 2  -> % (expect 24)\n", x);
+    x /= 5;  print("x /= 5  -> % (expect 4)\n", x);
+    x %= 3;  print("x mod= 3 -> % (expect 1)\n", x);
+
+    // Bitwise compound assignment, starting from 12 (binary 1100).
+    let b = 12;
+    b &= 10; print("b &= 10  -> % (expect 8)\n", b);
+    b |= 1;  print("b |= 1   -> % (expect 9)\n", b);
+    b ^= 3;  print("b ^= 3   -> % (expect 10)\n", b);
+    b <<= 2; print("b <<= 2  -> % (expect 40)\n", b);
+    b >>= 1; print("b >>= 1  -> % (expect 20)\n", b);
+
+    // Through a subscript place.
+    let a = [1, 2, 3];
+    a[1] += 100;
+    print("a[1] += 100 -> % (expect 102)\n", a[1]);
+
+    // Through a struct field place.
+    let c = Counter { n: 0 };
+    c.n += 7;
+    c.n *= 3;
+    print("c.n -> % (expect 21)\n", c.n);
+
+    0
+};

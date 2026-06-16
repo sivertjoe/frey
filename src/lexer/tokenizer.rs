@@ -57,26 +57,32 @@ pub fn tokenize_at(src: &str, base: usize) -> Result<Vec<Token>, Error> {
                 Some('=') => tokens.push(cursor.double(TokenKind::EqualEqual)),
                 _ => tokens.push(cursor.single(TokenKind::Equal)),
             },
-            '-' => {
-                tokens.push(cursor.single(TokenKind::Minus));
-            }
-            '+' => {
-                tokens.push(cursor.single(TokenKind::Plus));
-            }
-            '*' => {
-                tokens.push(cursor.single(TokenKind::Star));
-            }
+            '-' => match cursor.peek_second() {
+                Some('=') => tokens.push(cursor.double(TokenKind::MinusEqual)),
+                _ => tokens.push(cursor.single(TokenKind::Minus)),
+            },
+            '+' => match cursor.peek_second() {
+                Some('=') => tokens.push(cursor.double(TokenKind::PlusEqual)),
+                _ => tokens.push(cursor.single(TokenKind::Plus)),
+            },
+            '*' => match cursor.peek_second() {
+                Some('=') => tokens.push(cursor.double(TokenKind::StarEqual)),
+                _ => tokens.push(cursor.single(TokenKind::Star)),
+            },
             '/' => match cursor.peek_second() {
                 Some('/') => cursor.line_comment(),
                 Some('*') => cursor.block_comment()?,
+                Some('=') => tokens.push(cursor.double(TokenKind::SlashEqual)),
                 _ => tokens.push(cursor.single(TokenKind::Slash)),
             },
-            '%' => {
-                tokens.push(cursor.single(TokenKind::Percent));
-            }
-            '^' => {
-                tokens.push(cursor.single(TokenKind::Caret));
-            }
+            '%' => match cursor.peek_second() {
+                Some('=') => tokens.push(cursor.double(TokenKind::PercentEqual)),
+                _ => tokens.push(cursor.single(TokenKind::Percent)),
+            },
+            '^' => match cursor.peek_second() {
+                Some('=') => tokens.push(cursor.double(TokenKind::CaretEqual)),
+                _ => tokens.push(cursor.single(TokenKind::Caret)),
+            },
             '$' => {
                 tokens.push(cursor.single(TokenKind::Dollar));
             }
@@ -90,23 +96,27 @@ pub fn tokenize_at(src: &str, base: usize) -> Result<Vec<Token>, Error> {
                 Some('=') => tokens.push(cursor.double(TokenKind::NotEqual)),
                 _ => tokens.push(cursor.single(TokenKind::Not)),
             },
-            '<' => match cursor.peek_second() {
-                Some('=') => tokens.push(cursor.double(TokenKind::LessEqual)),
-                Some('<') => tokens.push(cursor.double(TokenKind::ShiftLeft)),
+            '<' => match (cursor.peek_second(), cursor.peek_nth(2)) {
+                (Some('<'), Some('=')) => tokens.push(cursor.triple(TokenKind::ShiftLeftEqual)),
+                (Some('='), _) => tokens.push(cursor.double(TokenKind::LessEqual)),
+                (Some('<'), _) => tokens.push(cursor.double(TokenKind::ShiftLeft)),
                 _ => tokens.push(cursor.single(TokenKind::LessThan)),
             },
-            '>' => match cursor.peek_second() {
-                Some('=') => tokens.push(cursor.double(TokenKind::GreaterEqual)),
-                Some('>') => tokens.push(cursor.double(TokenKind::ShiftRight)),
+            '>' => match (cursor.peek_second(), cursor.peek_nth(2)) {
+                (Some('>'), Some('=')) => tokens.push(cursor.triple(TokenKind::ShiftRightEqual)),
+                (Some('='), _) => tokens.push(cursor.double(TokenKind::GreaterEqual)),
+                (Some('>'), _) => tokens.push(cursor.double(TokenKind::ShiftRight)),
                 _ => tokens.push(cursor.single(TokenKind::GreaterThan)),
             },
             '&' => match cursor.peek_second() {
                 Some('&') => tokens.push(cursor.double(TokenKind::AmpAmp)),
+                Some('=') => tokens.push(cursor.double(TokenKind::AmpEqual)),
                 _ => tokens.push(cursor.single(TokenKind::Ampersand)),
             },
             '|' => match cursor.peek_second() {
                 Some('|') => tokens.push(cursor.double(TokenKind::PipePipe)),
                 Some('>') => tokens.push(cursor.double(TokenKind::PipeArrow)),
+                Some('=') => tokens.push(cursor.double(TokenKind::PipeEqual)),
                 _ => tokens.push(cursor.single(TokenKind::Pipe)),
             },
             '"' => {

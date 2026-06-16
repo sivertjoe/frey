@@ -201,6 +201,13 @@ pub enum ExprKind {
         target: Box<Expr>,
         value: Box<Expr>,
     },
+    /// `target OP= value` (e.g. `x += 1`). Lowered to `target = target OP
+    /// value` during HIR lowering; `op` is the underlying binary operator.
+    CompoundAssign {
+        target: Box<Expr>,
+        op: BinaryOperator,
+        value: Box<Expr>,
+    },
     Block(Block),
     If {
         condition: Box<Expr>,

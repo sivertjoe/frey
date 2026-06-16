@@ -645,6 +645,62 @@ mod tests {
         assert!(result.is_err());
     }
 
+    // ---- Compound assignment ----
+
+    #[test]
+    fn parses_compound_add_assign() {
+        // `x += 5` → CompoundAssign { target: x, op: Add, value: 5 }
+        let expr = parser("x += 5").parse_expr().unwrap();
+        let ExprKind::CompoundAssign { target, op, value } = expr.kind else {
+            panic!("expected compound assignment, got {:?}", expr.kind);
+        };
+        assert_assign_target_named(&target, "x");
+        assert_eq!(op, BinaryOperator::Add);
+        assert!(matches!(value.kind, ExprKind::Const(Const::Int(5))));
+    }
+
+    #[test]
+    fn parses_all_compound_operators() {
+        let cases = [
+            ("x += 1", BinaryOperator::Add),
+            ("x -= 1", BinaryOperator::Sub),
+            ("x *= 1", BinaryOperator::Mul),
+            ("x /= 1", BinaryOperator::Div),
+            ("x %= 1", BinaryOperator::Mod),
+            ("x &= 1", BinaryOperator::BitAnd),
+            ("x |= 1", BinaryOperator::BitOr),
+            ("x ^= 1", BinaryOperator::BitXor),
+            ("x <<= 1", BinaryOperator::Shl),
+            ("x >>= 1", BinaryOperator::Shr),
+        ];
+        for (src, expected) in cases {
+            let expr = parser(src).parse_expr().unwrap();
+            let ExprKind::CompoundAssign { op, .. } = expr.kind else {
+                panic!(
+                    "expected compound assignment for `{src}`, got {:?}",
+                    expr.kind
+                );
+            };
+            assert_eq!(op, expected, "wrong operator for `{src}`");
+        }
+    }
+
+    #[test]
+    fn compound_assign_to_non_place_errors() {
+        // `1 += 2` should error — LHS isn't an assignable place.
+        assert!(parser("1 += 2").parse_expr().is_err());
+    }
+
+    #[test]
+    fn compound_assign_value_is_full_expr() {
+        // `x += 1 + 2` → CompoundAssign(x, Add, Binary(1 + 2)), not (x += 1) + 2.
+        let expr = parser("x += 1 + 2").parse_expr().unwrap();
+        let ExprKind::CompoundAssign { value, .. } = expr.kind else {
+            panic!("expected compound assignment");
+        };
+        assert!(matches!(value.kind, ExprKind::Binary { .. }));
+    }
+
     // ----------------------------------------------------------------------
     // Array tests — array literals, subscript, and `[T; N]` types.
     // ----------------------------------------------------------------------

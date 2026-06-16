@@ -195,6 +195,26 @@ impl Lower {
                     },
                 })
             }
+            ast::ExprKind::CompoundAssign { target, op, value } => {
+                // Desugar `t OP= v` to `t = t OP v`. The place is lowered once
+                // and cloned for the read side, then the result is a standard
+                // Assign-over-Binary that the type checker validates normally.
+                // (Like a hand-written `t = t OP v`, a place with a
+                // side-effecting subscript index is evaluated twice.)
+                let target = self.lower_expr(*target)?;
+                let target_read = target.clone();
+                let value_hint = target.ty.clone();
+                let value = self.lower_expr_with_hint(*value, Some(&value_hint))?;
+                let combined = build_binary(op, target_read, value, e.span)?;
+                Ok(Expr {
+                    span: e.span,
+                    ty: Ty::Unit,
+                    kind: ExprKind::Assign {
+                        target: Box::new(target),
+                        value: Box::new(combined),
+                    },
+                })
+            }
             ast::ExprKind::Subscript { expr, index } => {
                 let target = self.lower_expr(*expr)?;
                 let index = self.lower_expr(*index)?;
@@ -404,34 +424,7 @@ impl Lower {
         let lhs = self.lower_expr(lhs)?;
         let rhs_hint = matches!(op, B::Eq | B::Ne).then(|| lhs.ty.clone());
         let rhs = self.lower_expr_with_hint(rhs, rhs_hint.as_ref())?;
-        let (lhs, rhs) = if lhs.ty != rhs.ty {
-            if rhs.ty.is_number() && rhs.ty != Ty::Int {
-                let target = rhs.ty.clone();
-                (coerce_int_literal(lhs, &target)?, rhs)
-            } else if lhs.ty.is_number() && lhs.ty != Ty::Int {
-                let target = lhs.ty.clone();
-                (lhs, coerce_int_literal(rhs, &target)?)
-            } else {
-                (lhs, rhs)
-            }
-        } else {
-            (lhs, rhs)
-        };
-        let ty = match op {
-            B::Add | B::Sub | B::Mul | B::Div | B::Mod => lhs.ty.clone(),
-            B::Shl | B::Shr | B::BitAnd | B::BitOr | B::BitXor => Ty::Int,
-            B::Lt | B::Le | B::Gt | B::Ge | B::Eq | B::Ne => Ty::Int,
-            B::And | B::Or => Ty::Int,
-        };
-        Ok(Expr {
-            span,
-            ty,
-            kind: ExprKind::Binary {
-                op,
-                lhs: Box::new(lhs),
-                rhs: Box::new(rhs),
-            },
-        })
+        build_binary(op, lhs, rhs, span)
     }
 
     fn lower_tuple_field(
@@ -2021,6 +2014,46 @@ fn collect_typevars_in_expr(e: &Expr, out: &mut Vec<TypeVarId>) {
         ExprKind::ZeroInit(ty) => collect_typevars(ty, out),
         _ => {}
     }
+}
+
+/// Coerces mismatched numeric operands, computes the result type, and builds a
+/// HIR `Binary` node from already-lowered operands. Shared by binary
+/// expressions and the compound-assignment desugaring.
+fn build_binary(
+    op: crate::ast::BinaryOperator,
+    lhs: Expr,
+    rhs: Expr,
+    span: crate::lexer::types::Span,
+) -> Result<Expr, Error> {
+    use crate::ast::BinaryOperator as B;
+    let (lhs, rhs) = if lhs.ty != rhs.ty {
+        if rhs.ty.is_number() && rhs.ty != Ty::Int {
+            let target = rhs.ty.clone();
+            (coerce_int_literal(lhs, &target)?, rhs)
+        } else if lhs.ty.is_number() && lhs.ty != Ty::Int {
+            let target = lhs.ty.clone();
+            (lhs, coerce_int_literal(rhs, &target)?)
+        } else {
+            (lhs, rhs)
+        }
+    } else {
+        (lhs, rhs)
+    };
+    let ty = match op {
+        B::Add | B::Sub | B::Mul | B::Div | B::Mod => lhs.ty.clone(),
+        B::Shl | B::Shr | B::BitAnd | B::BitOr | B::BitXor => Ty::Int,
+        B::Lt | B::Le | B::Gt | B::Ge | B::Eq | B::Ne => Ty::Int,
+        B::And | B::Or => Ty::Int,
+    };
+    Ok(Expr {
+        span,
+        ty,
+        kind: ExprKind::Binary {
+            op,
+            lhs: Box::new(lhs),
+            rhs: Box::new(rhs),
+        },
+    })
 }
 
 /// Walks `expr` and replaces every `Local(id)` whose `id` appears in

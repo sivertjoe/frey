@@ -84,6 +84,19 @@ impl<'a> Cursor<'a> {
         }
     }
 
+    pub fn triple(&mut self, kind: TokenKind) -> Token {
+        let start = self.position();
+        self.bump();
+        self.bump();
+        self.bump();
+        let end = self.position();
+
+        Token {
+            kind,
+            span: Span { start, end },
+        }
+    }
+
     pub fn take_while<F>(&mut self, mut predicate: F) -> &'a str
     where
         F: FnMut(char) -> bool,

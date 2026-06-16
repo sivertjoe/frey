@@ -606,6 +606,30 @@ impl Parser {
                 },
             });
         }
+
+        // Compound assignment (`a += b`, `a <<= b`, ...): same precedence and
+        // place-expression requirement as `=`. Lowering rewrites it to
+        // `a = a <op> b`.
+        if let Some(op) = self.iter.peek().and_then(|t| compound_assign_op(&t.kind)) {
+            let op_token = self.iter.consume().expect("peeked token must exist");
+            if !is_place_expr(&lhs) {
+                return Err(Error::unexpected(
+                    &op_token,
+                    "assignable place expression on the left of a compound assignment",
+                ));
+            }
+            let value = self.parse_expr()?;
+            let span = lhs.span.join(value.span);
+            return Ok(Expr {
+                id: self.id_gen.fresh(),
+                span,
+                kind: ExprKind::CompoundAssign {
+                    target: Box::new(lhs),
+                    op,
+                    value: Box::new(value),
+                },
+            });
+        }
         Ok(lhs)
     }
 
@@ -1733,6 +1757,24 @@ fn binary_precedence(kind: &TokenKind) -> Option<(i32, BinaryOperator)> {
         TokenKind::Pipe => (15, BinaryOperator::BitOr),
         TokenKind::AmpAmp => (10, BinaryOperator::And),
         TokenKind::PipePipe => (5, BinaryOperator::Or),
+        _ => return None,
+    })
+}
+
+/// Maps a compound-assignment token (`+=`, `<<=`, ...) to the binary operator
+/// it applies. Only arithmetic and bitwise operators have compound forms.
+fn compound_assign_op(kind: &TokenKind) -> Option<BinaryOperator> {
+    Some(match kind {
+        TokenKind::PlusEqual => BinaryOperator::Add,
+        TokenKind::MinusEqual => BinaryOperator::Sub,
+        TokenKind::StarEqual => BinaryOperator::Mul,
+        TokenKind::SlashEqual => BinaryOperator::Div,
+        TokenKind::PercentEqual => BinaryOperator::Mod,
+        TokenKind::AmpEqual => BinaryOperator::BitAnd,
+        TokenKind::PipeEqual => BinaryOperator::BitOr,
+        TokenKind::CaretEqual => BinaryOperator::BitXor,
+        TokenKind::ShiftLeftEqual => BinaryOperator::Shl,
+        TokenKind::ShiftRightEqual => BinaryOperator::Shr,
         _ => return None,
     })
 }
