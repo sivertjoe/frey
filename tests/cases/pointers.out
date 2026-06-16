@@ -1,0 +1,4 @@
+null check = 1 (expect 1)
+4-slot sum = 100 (expect 100)
+8-slot sum = 360 (expect 360)
+x after *px = 17 = 17 (expect 17)

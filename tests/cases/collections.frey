@@ -1,0 +1,55 @@
+// Smoke test: standard-library collections — Vec, String, Map, and Set —
+// exercised through their UFCS method interfaces.
+
+import "../../libs/io";
+import "../../libs/vec";
+import "../../libs/string";
+import "../../libs/map";
+import "../../libs/set";
+
+let main = () -> Int {
+    // Vec.
+    let v: Vec<Int>; v.init();
+    let i = 0;
+    while i < 5 { v.add(i * 10); i = i + 1; }
+    print("vec.len = % (expect 5)\n", v.len);
+    print("vec.get(3) = % (expect 30)\n", v.get(3));
+    v.destroy();
+
+    // String.
+    let s = str_from_cstr("hello");
+    s.push_byte(',');
+    s.push_byte(' ');
+    s.push_cstr("world");
+    print("string = % (expect hello, world)\n", s.as_cstr());
+    print("string.len = % (expect 12)\n", s.len);
+    s.destroy();
+
+    // Map.
+    let m: Map<*u8, Int>; m.init();
+    m.insert("one", 1);
+    m.insert("two", 2);
+    m.insert("three", 3);
+    print("map.len = % (expect 3)\n", m.len);
+    match m.get("two") {
+        Some(x) -> print("map.get(two) = % (expect 2)\n", x),
+        None -> print("map.get(two) missing\n"),
+    };
+    m.remove("two");
+    print("contains(two) after remove = % (expect 0)\n", m.contains_key("two"));
+    print("contains(one) = % (expect 1)\n", m.contains_key("one"));
+    m.destroy();
+
+    // Set with dedup.
+    let st: Set<Int>; st.init();
+    let j = 0;
+    while j < 10 { st.add(j); j = j + 1; }
+    print("set.len = % (expect 10)\n", st.len());
+    print("set.add(3) duplicate = % (expect 1)\n", st.add(3));
+    print("set.contains(5) = % (expect 1)\n", st.contains(5));
+    st.remove(5);
+    print("set.contains(5) after remove = % (expect 0)\n", st.contains(5));
+    st.destroy();
+
+    0
+};

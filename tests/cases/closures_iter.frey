@@ -1,0 +1,39 @@
+// Smoke test: lazy iterators with inline closure literals, closure capture of
+// an enclosing local, and the map/filter/take/fold/sum/count combinators.
+
+import "../../libs/io";
+import "../../libs/iter";
+import "../../libs/vec";
+
+let main = () -> Int {
+    // range |> map |> sum.
+    let s = range(0, 10) |> map({ x : x * x }) |> sum();
+    print("sum of 0..10 squares = % (expect 285)\n", s);
+
+    // Closure capturing an enclosing local (`base`).
+    let base = 100;
+    let captured = range(0, 5) |> map({ x : x + base }) |> sum();
+    print("sum(0..5) + 5*100 = % (expect 510)\n", captured);
+
+    // filter + count, with a captured threshold.
+    let threshold = 2;
+    let c = range(0, 10) |> filter({ x : x > threshold }) |> count();
+    print("count(>2 in 0..10) = % (expect 7)\n", c);
+
+    // fold reducer (two-arg closure).
+    let product = range(1, 6) |> fold(1, { a, b : a * b });
+    print("5! via fold = % (expect 120)\n", product);
+
+    // take limits an otherwise longer chain.
+    let taken = range(0, 1000) |> filter({ x : x % 2 == 0 }) |> take(4) |> sum();
+    print("first 4 evens summed = % (expect 12)\n", taken);
+
+    // Vec.iter via the |>-as-method rewrite.
+    let v: Vec<Int>; v.init();
+    v.add(1); v.add(2); v.add(3); v.add(4); v.add(5);
+    let doubled = v |> iter() |> map({ x : x * 2 }) |> sum();
+    print("doubled sum [1..5] = % (expect 30)\n", doubled);
+    v.destroy();
+
+    0
+};

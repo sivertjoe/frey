@@ -1,0 +1,36 @@
+// Smoke test: recursion, mutual recursion, arity-based overloading, and
+// generic functions (identity + a generic max).
+
+import "../../libs/io";
+
+let factorial = (n: Int) -> Int {
+    if n <= 1 { 1 } else { n * factorial(n - 1) }
+};
+
+// Mutual recursion exercises the lowering pass's forward-reference handling.
+let is_even = (n: Int) -> Int { if n == 0 { 1 } else { is_odd(n - 1) } };
+let is_odd  = (n: Int) -> Int { if n == 0 { 0 } else { is_even(n - 1) } };
+
+// Overloaded by arity.
+let add = (a: Int) -> Int { a };
+let add = (a: Int, b: Int) -> Int { a + b };
+let add = (a: Int, b: Int, c: Int) -> Int { a + b + c };
+
+let identity = <$T>(x: T) -> T { x };
+let max = <$T>(a: T, b: T) -> T { if a > b { a } else { b } };
+
+let main = () -> Int {
+    print("factorial(6) = % (expect 720)\n", factorial(6));
+
+    print("is_even(10) = % (expect 1)\n", is_even(10));
+    print("is_odd(7)   = % (expect 1)\n", is_odd(7));
+
+    print("add(5)       = % (expect 5)\n", add(5));
+    print("add(5, 6)    = % (expect 11)\n", add(5, 6));
+    print("add(5, 6, 7) = % (expect 18)\n", add(5, 6, 7));
+
+    print("identity(42) = % (expect 42)\n", identity<Int>(42));
+    print("max(3, 9)    = % (expect 9)\n", max<Int>(3, 9));
+
+    0
+};

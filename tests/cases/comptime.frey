@@ -1,0 +1,34 @@
+// Smoke test: `#comptime` type-introspection dispatch. The `T == Type`
+// comparisons are folded during specialization, so each monomorphization
+// keeps only the matching branch.
+
+import "../../libs/io";
+
+#comptime
+let type_name = <$T>(x: T) -> *u8 {
+    if T == Int {
+        "Int"
+    } else if T == *u8 {
+        "cstring"
+    } else if T == u8 {
+        "byte"
+    } else if T == Float {
+        "float"
+    } else {
+        "other"
+    }
+};
+
+let main = () -> Int {
+    let n: Int = 0;
+    let cs: *u8 = "x";
+    let by: u8 = 0;
+    let fl: Float = 0.0;
+
+    print("type_name(Int)   = % (expect Int)\n", type_name(n));
+    print("type_name(*u8)   = % (expect cstring)\n", type_name(cs));
+    print("type_name(u8)    = % (expect byte)\n", type_name(by));
+    print("type_name(Float) = % (expect float)\n", type_name(fl));
+
+    0
+};

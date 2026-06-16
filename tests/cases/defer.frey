@@ -1,0 +1,40 @@
+// Smoke test: `defer` semantics — LIFO ordering, running on early return, and
+// block-scoped execution inside a loop.
+//
+// NOTE: Frey evaluates a deferred statement (including its argument
+// expressions) at the moment its scope exits, not when the `defer` is
+// registered. This differs from Go, where arguments are captured at
+// registration. The loop section below relies on the Frey behaviour.
+
+import "../../libs/io";
+
+let lifo = (early: Int) -> Int {
+    defer print("  defer A (registered first, runs last)\n");
+    defer print("  defer B (registered second, runs first)\n");
+    if early != 0 {
+        defer print("  defer C (only when early)\n");
+        return 42;
+    }
+    99
+};
+
+let main = () -> Int {
+    print("normal exit:\n");
+    let r0 = lifo(0);
+    print("  -> returned % (expect 99)\n", r0);
+
+    print("early return:\n");
+    let r1 = lifo(1);
+    print("  -> returned % (expect 42)\n", r1);
+
+    // Block-scoped defer inside a loop runs at the end of each iteration.
+    print("loop-scoped defer:\n");
+    let i = 0;
+    while i < 3 {
+        defer print("  end of iteration\n");
+        print("  body i = %\n", i);
+        i = i + 1;
+    }
+
+    0
+};

@@ -1,0 +1,7 @@
+7 as Float = 7.000000 (expect 7.000000)
+3.9 as Int = 3 (expect 3)
+-3.9 as Int = -3 (expect -3)
+(10^6)^2 as i64 = 1000000000000 (expect 1000000000000)
+(200 + 100) as u8 = 44 (expect 44)
+(0 - 1) as u8 = 255 (expect 255)
+'A' as Int = 65 (expect 65)

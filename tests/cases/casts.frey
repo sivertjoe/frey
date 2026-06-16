@@ -1,0 +1,30 @@
+// Smoke test: numeric casts (int<->float, widening to i64, narrowing to u8
+// with wraparound). u8 values are cast back to Int before printing because
+// the formatter renders a bare u8 as a character byte.
+
+import "../../libs/io";
+
+let main = () -> Int {
+    // int -> float and float -> int (truncation toward zero).
+    print("7 as Float = % (expect 7.000000)\n", 7 as Float);
+    print("3.9 as Int = % (expect 3)\n", 3.9 as Int);
+    print("-3.9 as Int = % (expect -3)\n", -3.9 as Int);
+
+    // Widening to i64 so the product does not overflow i32.
+    let big = 1000000 as i64;
+    print("(10^6)^2 as i64 = % (expect 1000000000000)\n", big * big);
+
+    // Narrowing to u8 wraps modulo 256.
+    let over: u8 = 200;
+    let sum = over + (100 as u8);          // 300 -> 44
+    print("(200 + 100) as u8 = % (expect 44)\n", sum as Int);
+
+    let zero: u8 = 0;
+    let under = zero - (1 as u8);           // 0 - 1 -> 255
+    print("(0 - 1) as u8 = % (expect 255)\n", under as Int);
+
+    // Char literal is a u8; cast to Int gives its code point.
+    print("'A' as Int = % (expect 65)\n", 'A' as Int);
+
+    0
+};

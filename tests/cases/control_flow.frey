@@ -1,0 +1,47 @@
+// Smoke test: if/else-if chains, while loops, break, and nested loops.
+
+import "../../libs/io";
+
+let classify = (n: Int) -> *u8 {
+    if n < 0 {
+        "negative"
+    } else if n == 0 {
+        "zero"
+    } else if n < 10 {
+        "small"
+    } else {
+        "large"
+    }
+};
+
+let main = () -> Int {
+    print("classify(-3) = % (expect negative)\n", classify(-3));
+    print("classify(0)  = % (expect zero)\n", classify(0));
+    print("classify(5)  = % (expect small)\n", classify(5));
+    print("classify(42) = % (expect large)\n", classify(42));
+
+    // while + break: first i whose square exceeds 50.
+    let i = 0;
+    let found = -1;
+    while i < 100 {
+        if i * i > 50 { found = i; break; }
+        i = i + 1;
+    }
+    print("first i, i^2 > 50 = % (expect 8)\n", found);
+
+    // Nested loops with an inner break.
+    let total = 0;
+    let outer = 0;
+    while outer < 3 {
+        let inner = 0;
+        while inner < 10 {
+            if inner == 5 { break; }
+            total = total + 1;
+            inner = inner + 1;
+        }
+        outer = outer + 1;
+    }
+    print("nested total = % (expect 15)\n", total);
+
+    0
+};

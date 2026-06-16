@@ -1,0 +1,32 @@
+// Smoke test: integer/float arithmetic, operator precedence, bitwise ops,
+// division and modulo (including negatives). All output is deterministic.
+
+import "../../libs/io";
+
+let main = () -> Int {
+    // Precedence: * before +, shift binds looser than +.
+    print("1 + 2 * 3 = % (expect 7)\n", 1 + 2 * 3);
+    print("(1 + 2) * 3 = % (expect 9)\n", (1 + 2) * 3);
+    print("1 << 2 + 3 = % (expect 32)\n", 1 << 2 + 3);
+
+    // Bitwise.
+    print("5 & 3 = % (expect 1)\n", 5 & 3);
+    print("5 | 2 = % (expect 7)\n", 5 | 2);
+    print("6 ^ 3 = % (expect 5)\n", 6 ^ 3);
+    print("1 << 4 = % (expect 16)\n", 1 << 4);
+    print("256 >> 2 = % (expect 64)\n", 256 >> 2);
+
+    // Division and modulo, including C-style truncation toward zero.
+    // (Avoid a literal `%` in the format text: `%` is always a placeholder.)
+    print("17 / 5 = % (expect 3)\n", 17 / 5);
+    print("17 mod 5 = % (expect 2)\n", 17 % 5);
+    print("-7 / 2 = % (expect -3)\n", -7 / 2);
+    print("-7 mod 3 = % (expect -1)\n", -7 % 3);
+
+    // Floats.
+    print("3.5 + 2.0 = % (expect 5.500000)\n", 3.5 + 2.0);
+    print("10.0 / 4.0 = % (expect 2.500000)\n", 10.0 / 4.0);
+    print("-3.5 = % (expect -3.500000)\n", -3.5);
+
+    0
+};

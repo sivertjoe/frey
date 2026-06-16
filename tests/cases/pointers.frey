@@ -1,0 +1,29 @@
+// Smoke test: heap allocation (alloc/realloc/free), pointer subscripting,
+// dereference, address-of, and null checks.
+
+import "../../libs/io";
+
+let main = () -> Int {
+    // null check.
+    let np: *Int = null;
+    print("null check = % (expect 1)\n", if np == null { 1 } else { 0 });
+
+    // alloc + subscript + realloc preserving contents.
+    let buf = alloc<Int>(4);
+    buf[0] = 10; buf[1] = 20; buf[2] = 30; buf[3] = 40;
+    print("4-slot sum = % (expect 100)\n", buf[0] + buf[1] + buf[2] + buf[3]);
+
+    buf = realloc<Int>(buf, 8);
+    buf[4] = 50; buf[5] = 60; buf[6] = 70; buf[7] = 80;
+    let total = buf[0] + buf[1] + buf[2] + buf[3] + buf[4] + buf[5] + buf[6] + buf[7];
+    print("8-slot sum = % (expect 360)\n", total);
+    free(buf);
+
+    // address-of a local and write through the pointer.
+    let x = 5;
+    let px = &x;
+    px[0] = 17;
+    print("x after *px = 17 = % (expect 17)\n", x);
+
+    0
+};

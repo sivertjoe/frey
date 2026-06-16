@@ -1,0 +1,36 @@
+// Smoke test: plain and generic structs, field read/write, mutation through
+// a pointer, pass-by-value semantics, and returning a struct by value.
+
+import "../../libs/io";
+
+let Point = struct { x: Int, y: Int };
+let Pair  = struct<$A, $B> { first: A, second: B };
+
+let make = (a: Int, b: Int) -> Point { Point { x: a, y: b } };
+
+// Mutates its own copy; must not affect the caller (pass-by-value).
+let bump_local = (p: Point) -> Int { p.x = p.x + 1000; p.x };
+
+let main = () -> Int {
+    let p = make(3, 4);
+    print("Point(%, %)\n", p.x, p.y);
+
+    p.x = 10;
+    print("after p.x = 10: x = % (expect 10)\n", p.x);
+
+    // Mutation via a pointer is visible at the original.
+    let pp = &p;
+    pp.y = 20;
+    print("after pp.y = 20: p.y = % (expect 20)\n", p.y);
+
+    // Pass-by-value: callee's mutation is not observed by the caller.
+    let inside = bump_local(p);
+    print("bump_local returned % (expect 1010)\n", inside);
+    print("caller p.x still % (expect 10)\n", p.x);
+
+    // Generic struct.
+    let pair: Pair<Int, *u8> = Pair<Int, *u8> { first: 7, second: "seven" };
+    print("Pair { %, % }\n", pair.first, pair.second);
+
+    0
+};

@@ -1,0 +1,16 @@
+normal exit:
+  defer B (registered second, runs first)
+  defer A (registered first, runs last)
+  -> returned 99 (expect 99)
+early return:
+  defer C (only when early)
+  defer B (registered second, runs first)
+  defer A (registered first, runs last)
+  -> returned 42 (expect 42)
+loop-scoped defer:
+  body i = 0
+  end of iteration
+  body i = 1
+  end of iteration
+  body i = 2
+  end of iteration

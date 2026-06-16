@@ -1,0 +1,6 @@
+sum of 0..10 squares = 285 (expect 285)
+sum(0..5) + 5*100 = 510 (expect 510)
+count(>2 in 0..10) = 7 (expect 7)
+5! via fold = 120 (expect 120)
+first 4 evens summed = 12 (expect 12)
+doubled sum [1..5] = 30 (expect 30)

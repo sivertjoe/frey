@@ -1,0 +1,4 @@
+type_name(Int)   = Int (expect Int)
+type_name(*u8)   = cstring (expect cstring)
+type_name(u8)    = byte (expect byte)
+type_name(Float) = float (expect float)

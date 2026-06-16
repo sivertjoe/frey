@@ -1,0 +1,30 @@
+// Smoke test: variable shadowing — a later `let` re-binds a name to a fresh
+// slot, possibly with a different type, while earlier readers keep the old
+// binding.
+
+import "../../libs/io";
+
+let main = () -> Int {
+    // Value shadow: new x reads the old x.
+    let x = 1;
+    let x = x + 10;            // reads old x (1), new x = 11
+    print("shadowed int = % (expect 11)\n", x);
+
+    // Type-changing shadow: same name, new type.
+    let x = "now a string";
+    print("shadowed string = % (expect now a string)\n", x);
+
+    // Reusing a loop counter name across two independent loops.
+    let i = 0;
+    let sum1 = 0;
+    while i < 5 { sum1 = sum1 + i; i = i + 1; }
+
+    let i = 0;
+    let sum2 = 0;
+    while i < 10 { sum2 = sum2 + i; i = i + 1; }
+
+    print("sum1 = % (expect 10)\n", sum1);
+    print("sum2 = % (expect 45)\n", sum2);
+
+    0
+};

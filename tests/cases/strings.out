@@ -1,0 +1,7 @@
+escapes: tab[	]end quote["] backslash[\]
+len("frey") = 4 (expect 4)
+first byte = 102 (expect 102)
+last byte  = 121 (expect 121)
+newline code = 10 (expect 10)
+tab code     = 9 (expect 9)
+nul code     = 0 (expect 0)

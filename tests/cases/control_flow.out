@@ -1,0 +1,6 @@
+classify(-3) = negative (expect negative)
+classify(0)  = zero (expect zero)
+classify(5)  = small (expect small)
+classify(42) = large (expect large)
+first i, i^2 > 50 = 8 (expect 8)
+nested total = 15 (expect 15)

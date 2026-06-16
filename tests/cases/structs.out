@@ -1,0 +1,6 @@
+Point(3, 4)
+after p.x = 10: x = 10 (expect 10)
+after pp.y = 20: p.y = 20 (expect 20)
+bump_local returned 1010 (expect 1010)
+caller p.x still 10 (expect 10)
+Pair { 7, seven }

@@ -1,0 +1,36 @@
+// Smoke test: comparison operators, logical && / || with short-circuit
+// evaluation, and unary logical-not `!`.
+
+import "../../libs/io";
+
+// Records whether it was called, so we can prove short-circuiting.
+let trip = (slot: *Int) -> Int {
+    slot[0] = 1;
+    1
+};
+
+let main = () -> Int {
+    print("3 < 5  = % (expect 1)\n", if 3 < 5 { 1 } else { 0 });
+    print("5 <= 5 = % (expect 1)\n", if 5 <= 5 { 1 } else { 0 });
+    print("5 > 9  = % (expect 0)\n", if 5 > 9 { 1 } else { 0 });
+    print("4 != 4 = % (expect 0)\n", if 4 != 4 { 1 } else { 0 });
+
+    // Unary not is logical (C-style): !0 == 1, !nonzero == 0.
+    print("!0 = % (expect 1)\n", !0);
+    print("!5 = % (expect 0)\n", !5);
+    print("!(3 > 2) = % (expect 0)\n", !(3 > 2));
+
+    // && short-circuits: RHS must NOT run when LHS is false.
+    let a = 0;
+    let pa = &a;
+    let r1 = if 0 != 0 && trip(pa) != 0 { 1 } else { 0 };
+    print("&& result = % (expect 0), rhs ran = % (expect 0)\n", r1, a);
+
+    // || short-circuits: RHS must NOT run when LHS is true.
+    let b = 0;
+    let pb = &b;
+    let r2 = if 1 != 0 || trip(pb) != 0 { 1 } else { 0 };
+    print("|| result = % (expect 1), rhs ran = % (expect 0)\n", r2, b);
+
+    0
+};

@@ -1,0 +1,4 @@
+shadowed int = 11 (expect 11)
+shadowed string = now a string (expect now a string)
+sum1 = 10 (expect 10)
+sum2 = 45 (expect 45)

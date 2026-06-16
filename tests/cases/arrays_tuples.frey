@@ -1,0 +1,29 @@
+// Smoke test: stack arrays (literal and sized), subscript read/write, and
+// tuples (construction, field access, nesting, mixed element types).
+
+import "../../libs/io";
+
+let main = () -> Int {
+    // Array literal.
+    let a = [10, 20, 30];
+    print("a[0]=% a[2]=% (expect 10, 30)\n", a[0], a[2]);
+    a[1] = 99;
+    print("a[1] after write = % (expect 99)\n", a[1]);
+
+    // Sized array, filled element by element.
+    let b: [Int; 4];
+    b[0] = 1; b[1] = 2; b[2] = 3; b[3] = 4;
+    print("sum(b) = % (expect 10)\n", b[0] + b[1] + b[2] + b[3]);
+
+    // Tuples.
+    let t = (1, 2, 3);
+    print("t.0=% t.1=% t.2=% (expect 1, 2, 3)\n", t.0, t.1, t.2);
+
+    let nested = ((1, 2), 3);
+    print("nested.0.1 = % (expect 2)\n", nested.0.1);
+
+    let mixed = (10, "ten");
+    print("mixed = (%, %)\n", mixed.0, mixed.1);
+
+    0
+};

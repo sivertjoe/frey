@@ -1,0 +1,8 @@
+area(Circle 5)    = 75 (expect 75)
+area(Rect 3x4)    = 12 (expect 12)
+area(Empty)       = 0 (expect 0)
+Some(99)
+unwrapped = 99 (expect 99)
+unwrap_or(None, 7) = 7 (expect 7)
+describe(Ok)  = ok (expect ok)
+describe(Err) = boom (expect boom)

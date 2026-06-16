@@ -1,0 +1,6 @@
+a[0]=10 a[2]=30 (expect 10, 30)
+a[1] after write = 99 (expect 99)
+sum(b) = 10 (expect 10)
+t.0=1 t.1=2 t.2=3 (expect 1, 2, 3)
+nested.0.1 = 2 (expect 2)
+mixed = (10, ten)
