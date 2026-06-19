@@ -95,7 +95,7 @@ use crate::{
             StatementKind, StructLiteralField, StructTypeField, TypeExpr, TypeExprKind,
         },
     },
-    lexer::types::{Literal, Token, TokenKind},
+    lexer::types::{Literal, Span, Token, TokenKind},
 };
 
 pub(super) struct Parser {
@@ -1131,6 +1131,197 @@ impl Parser {
         })
     }
 
+    /// `for <var> in <iter> { body }` — pure syntactic sugar over the iterator
+    /// protocol (`Iter<T>` is a struct with a `next: () -> Option<T>` field).
+    /// It desugars to the same pull loop the `iter` sinks hand-write:
+    ///
+    /// ```text
+    /// {
+    ///     let __it = <iter>;
+    ///     let __done = 0;
+    ///     while __done == 0 {
+    ///         match (__it.next)() {
+    ///             Some(<var>) -> { <body>; },
+    ///             None        -> { __done = 1; },
+    ///         };
+    ///     }
+    /// }
+    /// ```
+    ///
+    /// `<var>` may be `_`. The body's value is discarded (wrapped as a
+    /// statement) so both match arms unify to `Unit`. Requires `libs/iter`
+    /// (and thus `libs/option`) to be in scope.
+    fn parse_for(&mut self) -> Result<Expr, Error> {
+        let start = self.expect(TokenKind::For)?.span;
+        let var = self.ident()?;
+        self.expect(TokenKind::In)?;
+        // Suppress struct-literal parsing in the iterable, as for `while`/`if`
+        // conditions, so `for x in foo { ... }` doesn't read `foo { ... }` as a
+        // struct literal.
+        let prev = std::mem::replace(&mut self.no_struct_literal, true);
+        let iterable = self.parse_expr()?;
+        self.no_struct_literal = prev;
+        let body = self.parse_block()?;
+        let span = start.join(body.span);
+
+        let it_name = "__frey_it".to_string();
+        let done_name = "__frey_done".to_string();
+
+        // let __frey_it = <iterable>;
+        let decl_it = Declaration {
+            id: self.id_gen.fresh(),
+            span,
+            comptime: false,
+            name: it_name.clone(),
+            ty: None,
+            value: Some(iterable),
+        };
+        // let __frey_done = 0;
+        let zero = self.expr(span, ExprKind::Const(Const::Int(0)));
+        let decl_done = Declaration {
+            id: self.id_gen.fresh(),
+            span,
+            comptime: false,
+            name: done_name.clone(),
+            ty: None,
+            value: Some(zero),
+        };
+
+        // __frey_done == 0
+        let done_read = self.expr(span, ExprKind::Identifier(done_name.clone()));
+        let zero_rhs = self.expr(span, ExprKind::Const(Const::Int(0)));
+        let condition = self.expr(
+            span,
+            ExprKind::Binary {
+                op: BinaryOperator::Eq,
+                lhs: Box::new(done_read),
+                rhs: Box::new(zero_rhs),
+            },
+        );
+
+        // (__frey_it.next)()
+        let it_read = self.expr(span, ExprKind::Identifier(it_name));
+        let next_field = self.expr(
+            span,
+            ExprKind::Field {
+                target: Box::new(it_read),
+                name: "next".to_string(),
+            },
+        );
+        let scrutinee = self.expr(
+            span,
+            ExprKind::Call {
+                callee: Box::new(next_field),
+                type_args: Vec::new(),
+                args: Vec::new(),
+            },
+        );
+
+        // Some(<var>) -> { <body>; }   (body wrapped as a statement -> Unit)
+        let body_expr = self.expr(body.span, ExprKind::Block(body));
+        let some_body = self.block_stmt(span, StatementKind::Expr(body_expr));
+        let some_arm = MatchArm {
+            id: self.id_gen.fresh(),
+            span,
+            pattern: Pattern {
+                id: self.id_gen.fresh(),
+                span,
+                kind: PatternKind::Variant {
+                    name: "Some".to_string(),
+                    bindings: vec![var],
+                },
+            },
+            body: some_body,
+        };
+
+        // None -> { __frey_done = 1; }
+        let done_write = self.expr(span, ExprKind::Identifier(done_name));
+        let one = self.expr(span, ExprKind::Const(Const::Int(1)));
+        let assign = self.expr(
+            span,
+            ExprKind::Assign {
+                target: Box::new(done_write),
+                value: Box::new(one),
+            },
+        );
+        let none_body = self.block_stmt(span, StatementKind::Expr(assign));
+        let none_arm = MatchArm {
+            id: self.id_gen.fresh(),
+            span,
+            pattern: Pattern {
+                id: self.id_gen.fresh(),
+                span,
+                kind: PatternKind::Binding("None".to_string()),
+            },
+            body: none_body,
+        };
+
+        let match_expr = self.expr(
+            span,
+            ExprKind::Match {
+                scrutinee: Box::new(scrutinee),
+                arms: vec![some_arm, none_arm],
+            },
+        );
+
+        // while __frey_done == 0 { match ...; }
+        let while_body = Block {
+            id: self.id_gen.fresh(),
+            span,
+            items: vec![BlockItem::Statement(Statement {
+                id: self.id_gen.fresh(),
+                span,
+                kind: StatementKind::Expr(match_expr),
+            })],
+            tail: None,
+        };
+        let while_expr = self.expr(
+            span,
+            ExprKind::While {
+                condition: Box::new(condition),
+                body: while_body,
+            },
+        );
+
+        // { let __it = ...; let __done = 0; while ... }
+        let outer = Block {
+            id: self.id_gen.fresh(),
+            span,
+            items: vec![
+                BlockItem::Declaration(decl_it),
+                BlockItem::Declaration(decl_done),
+            ],
+            tail: Some(Box::new(while_expr)),
+        };
+        Ok(self.expr(span, ExprKind::Block(outer)))
+    }
+
+    /// Builds an `Expr` with a fresh `NodeId` — used by the `for` desugaring to
+    /// keep the synthetic-node construction terse.
+    fn expr(&mut self, span: Span, kind: ExprKind) -> Expr {
+        Expr {
+            id: self.id_gen.fresh(),
+            span,
+            kind,
+        }
+    }
+
+    /// Wraps a single statement in a tail-less block expression (evaluates to
+    /// `Unit`). Used to neutralise the `for` body's value in the `Some` arm.
+    fn block_stmt(&mut self, span: Span, kind: StatementKind) -> Expr {
+        let block = Block {
+            id: self.id_gen.fresh(),
+            span,
+            items: vec![BlockItem::Statement(Statement {
+                id: self.id_gen.fresh(),
+                span,
+                kind,
+            })],
+            tail: None,
+        };
+        self.expr(span, ExprKind::Block(block))
+    }
+
     /// `_`, `Name`, or `Name(a, b, c)`. Field patterns are identifiers — no
     /// nesting yet.
     fn parse_pattern(&mut self) -> Result<Pattern, Error> {
@@ -1461,6 +1652,7 @@ impl Parser {
                     },
                 })
             }
+            TokenKind::For => self.parse_for(),
             // Type keywords in expression position are only meaningful inside
             // a `#comptime` function (e.g. the `Int` in `T == Int`). The parser
             // accepts them as a `TypeValue`; lowering rejects them outside

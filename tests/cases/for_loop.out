@@ -1,0 +1,6 @@
+sum 0..5 = 10 (expect 10)
+count 0..7 = 7 (expect 7)
+vec sum = 60 (expect 60)
+even squares 0..10 = 120 (expect 120)
+first x, x^2 > 30 = 6 (expect 6)
+nested pairs = 12 (expect 12)

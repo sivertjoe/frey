@@ -704,6 +704,38 @@ mod tests {
         assert!(matches!(value.kind, ExprKind::Binary { .. }));
     }
 
+    // ---- For loops (sugar over the iterator protocol) ----
+
+    #[test]
+    fn parses_for_loop_desugars_to_block() {
+        // `for x in it { }` → `{ let __it = it; let __done = 0; while ... }`
+        let expr = parser("for x in it { }").parse_expr().unwrap();
+        let ExprKind::Block(block) = expr.kind else {
+            panic!("expected for to desugar to a block, got {:?}", expr.kind);
+        };
+        assert_eq!(block.items.len(), 2, "expected two synthetic let-bindings");
+        assert!(matches!(block.items[0], BlockItem::Declaration(_)));
+        assert!(matches!(block.items[1], BlockItem::Declaration(_)));
+        let Some(tail) = &block.tail else {
+            panic!("expected a while-loop tail");
+        };
+        assert!(
+            matches!(tail.kind, ExprKind::While { .. }),
+            "expected the desugared tail to be a while loop"
+        );
+    }
+
+    #[test]
+    fn parses_for_loop_with_wildcard_binding() {
+        // The loop variable may be `_`.
+        assert!(parser("for _ in it { }").parse_expr().is_ok());
+    }
+
+    #[test]
+    fn for_loop_missing_in_errors() {
+        assert!(parser("for x it { }").parse_expr().is_err());
+    }
+
     // ----------------------------------------------------------------------
     // Array tests — array literals, subscript, and `[T; N]` types.
     // ----------------------------------------------------------------------

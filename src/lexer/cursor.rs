@@ -142,6 +142,8 @@ impl<'a> Cursor<'a> {
             "enum" => TokenKind::Enum,
             "match" => TokenKind::Match,
             "while" => TokenKind::While,
+            "for" => TokenKind::For,
+            "in" => TokenKind::In,
             "break" => TokenKind::Break,
             "defer" => TokenKind::Defer,
             "import" => TokenKind::Import,
