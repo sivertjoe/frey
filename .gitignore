@@ -5,6 +5,7 @@
 *.obj
 test.frey
 test
+editors/tree-sitter-frey/parser.o
 
 # Zed dev-extension build artifacts (cloned grammar repo + compiled .wasm)
 editors/zed/grammars/
