@@ -341,18 +341,33 @@ impl Lower {
         span: crate::lexer::types::Span,
         hint: Option<&Ty>,
     ) -> Result<Expr, Error> {
-        // Inside a `#comptime` body, a bare type-variable name used in
-        // expression position (e.g. `T` in `T == Int`) denotes a reified
-        // type value rather than a runtime binding.
-        if self.in_comptime
-            && self.resolve(&name).is_none()
-            && let Some(tv) = self.lookup_type_var(&name)
-        {
-            return Ok(Expr {
-                span,
-                ty: Ty::Unit,
-                kind: ExprKind::TypeValue(Ty::TypeVar(tv)),
-            });
+        // Inside a `#comptime` body, a bare name that denotes a type — a type
+        // variable (e.g. `T` in `T == Int`), or a concrete struct/enum name
+        // (e.g. `String` in `T == String`) — is a reified type value rather
+        // than a runtime binding. Only names with no value binding qualify, so
+        // a local never gets shadowed by a same-named type.
+        if self.in_comptime && self.resolve(&name).is_none() {
+            if let Some(tv) = self.lookup_type_var(&name) {
+                return Ok(Expr {
+                    span,
+                    ty: Ty::Unit,
+                    kind: ExprKind::TypeValue(Ty::TypeVar(tv)),
+                });
+            }
+            if self.structs.contains_key(&name) {
+                return Ok(Expr {
+                    span,
+                    ty: Ty::Unit,
+                    kind: ExprKind::TypeValue(Ty::Struct(name)),
+                });
+            }
+            if self.enums.contains_key(&name) {
+                return Ok(Expr {
+                    span,
+                    ty: Ty::Unit,
+                    kind: ExprKind::TypeValue(Ty::Enum(name)),
+                });
+            }
         }
 
         // Variant names shadow locals — `None` is reserved.
@@ -883,6 +898,23 @@ impl Lower {
                     })
                     .collect();
                 (gname.clone(), substituted_fields)
+            }
+            other if ty_has_typevars(other) => {
+                // Field access on a value whose type isn't concrete yet (e.g.
+                // `x.data` where `x: T` inside a `#comptime`/generic function).
+                // We can't resolve the field until `T` is known, so emit a
+                // deferred `Field` (sentinel index `usize::MAX`); the
+                // substitution pass patches the index and type once the target
+                // type is concrete. See `substitute_expr` in `specialize.rs`.
+                return Ok(Expr {
+                    span,
+                    ty: target.ty.clone(), // placeholder; specialization overwrites
+                    kind: ExprKind::Field {
+                        target: Box::new(target),
+                        name,
+                        index: usize::MAX,
+                    },
+                });
             }
             other => {
                 return Err(Error {

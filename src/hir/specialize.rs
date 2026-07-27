@@ -825,6 +825,9 @@ impl Lower {
         // When a comptime comparison folds to a constant, stash it and rewrite
         // `e` once the `&mut e.kind` borrow below has ended.
         let mut comptime_const_fold: Option<i32> = None;
+        // When a deferred generic field access (`usize::MAX` index) resolves to
+        // a concrete struct field, stash its type to apply after the borrow.
+        let mut field_resolved_ty: Option<Ty> = None;
         match &mut e.kind {
             ExprKind::Const(_) => {}
             ExprKind::Local(id) => {
@@ -924,7 +927,43 @@ impl Lower {
                     self.substitute_expr(value, subst, local_map)?;
                 }
             }
-            ExprKind::Field { target, .. } => self.substitute_expr(target, subst, local_map)?,
+            ExprKind::Field {
+                target,
+                name,
+                index,
+            } => {
+                self.substitute_expr(target, subst, local_map)?;
+                // Resolve a deferred generic field access now that the target
+                // type may be concrete (see `lower_field_access`).
+                if *index == usize::MAX
+                    && let Ty::Struct(sname) = &target.ty
+                {
+                    let def = self
+                        .structs
+                        .get(sname)
+                        .expect("substituted struct must be registered");
+                    let resolved = def
+                        .fields
+                        .iter()
+                        .enumerate()
+                        .find_map(|(i, (fname, fty))| (fname == name).then(|| (i, fty.clone())));
+                    match resolved {
+                        Some((i, fty)) => {
+                            *index = i;
+                            field_resolved_ty = Some(fty);
+                        }
+                        None => {
+                            return Err(Error {
+                                span,
+                                kind: ErrorKind::UnknownField {
+                                    struct_name: sname.clone(),
+                                    field: name.clone(),
+                                },
+                            });
+                        }
+                    }
+                }
+            }
             ExprKind::TypeValue(ty) => {
                 *ty = self.substitute_ty(ty, subst);
             }
@@ -1023,6 +1062,9 @@ impl Lower {
             }
         }
         if let Some(ty) = updated_call_ty {
+            e.ty = ty;
+        }
+        if let Some(ty) = field_resolved_ty {
             e.ty = ty;
         }
         if let Some(n) = comptime_const_fold {

@@ -30,6 +30,8 @@ let append_value = <$T>(out: *String, x: T) {
         free(buf_f);
     } else if T == *u8 {
         out.push_cstr(x);
+    } else if T == String {
+        out.push_cstr(x.data);
     } else if T == u8 {
         out.push_byte(x);
     } else {

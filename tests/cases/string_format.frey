@@ -1,0 +1,29 @@
+// Smoke test: formatting a `String` value with `%`. Exercises the io module's
+// `T == String` branch, which relies on (a) resolving a user-defined type name
+// in a comptime `==`, and (b) generic field access (`x.data`) being deferred to
+// specialization.
+
+import "../../libs/io";
+import "../../libs/string";
+
+let main = () -> Int {
+    let s = str_from_cstr("world");
+
+    // A String alongside other argument types in one call.
+    print("hello, % (len=%)\n", s, s.len);
+    print("s=% n=% c=%\n", s, 7, 'Z');
+
+    // format() with String arguments, then print the resulting String.
+    let joined = format("[%]-[%]", s, s);
+    print("joined = %\n", joined);
+    joined.destroy();
+
+    // A freshly built String.
+    let g = str_new();
+    g.push_cstr("frey");
+    print("greeting: % has % bytes\n", g, g.len);
+    g.destroy();
+
+    s.destroy();
+    0
+};
