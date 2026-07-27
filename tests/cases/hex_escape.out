@@ -1,0 +1,8 @@
+ESC  = 27 (expect 27)
+0x41 = 65 (expect 65)
+0xff = 255 (expect 255)
+0x00 = 0 (expect 0)
+len   = 3 (expect 3)
+s[0]  = 97 (expect 97)
+s[1]  = 27 (expect 27)
+s[2]  = 98 (expect 98)

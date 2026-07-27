@@ -14,6 +14,8 @@ pub enum ErrorKind {
     InvalidInt(String),
     UnterminatedString,
     InvalidEscape(char),
+    /// `\x` not followed by exactly two hex digits (e.g. `\xZ` or `\x1`).
+    InvalidHexEscape,
     UnterminatedComment,
     UnterminatedChar,
     EmptyChar,
@@ -47,6 +49,12 @@ impl fmt::Display for ErrorKind {
             }
             ErrorKind::InvalidEscape(ch) => {
                 write!(f, "invalid escape sequence: `\\{ch}`")
+            }
+            ErrorKind::InvalidHexEscape => {
+                write!(
+                    f,
+                    "invalid hex escape: `\\x` must be followed by two hex digits"
+                )
             }
             ErrorKind::UnterminatedComment => {
                 write!(f, "unterminated block comment")

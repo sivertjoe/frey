@@ -1046,6 +1046,40 @@ mod tests {
     }
 
     #[test]
+    fn tokenizes_char_hex_escape() {
+        // `\x1b` is the ESC byte (27); `\xff` is 255; hex digits are case-insensitive.
+        assert_eq!(
+            kinds(r"'\x1b'"),
+            vec![TokenKind::Literal(Literal::Char(0x1b)), TokenKind::Eof]
+        );
+        assert_eq!(
+            kinds(r"'\xff'"),
+            vec![TokenKind::Literal(Literal::Char(0xff)), TokenKind::Eof]
+        );
+        assert_eq!(
+            kinds(r"'\x1B'"),
+            vec![TokenKind::Literal(Literal::Char(0x1b)), TokenKind::Eof]
+        );
+    }
+
+    #[test]
+    fn tokenizes_string_hex_escape() {
+        let tokens = tokenize(r#""a\x1bb""#).unwrap();
+        let TokenKind::Literal(Literal::Str(s)) = &tokens[0].kind else {
+            panic!("expected string literal");
+        };
+        // 'a', ESC (0x1b), 'b'
+        assert_eq!(s.as_bytes(), &[b'a', 0x1b, b'b']);
+    }
+
+    #[test]
+    fn invalid_hex_escape_is_an_error() {
+        assert!(tokenize(r"'\xZ'").is_err()); // non-hex digit
+        assert!(tokenize(r#""\x1""#).is_err()); // only one hex digit
+        assert!(tokenize(r#""\x""#).is_err()); // no hex digits
+    }
+
+    #[test]
     fn empty_char_is_an_error() {
         assert!(tokenize("''").is_err());
     }

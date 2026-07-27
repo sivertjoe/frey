@@ -1,0 +1,28 @@
+// Smoke test: calling a generic function that is declared *after* its call
+// site (forward reference), including a generic higher-order function whose
+// type variables are inferred from a function-typed argument. Pass 4 of HIR
+// lowering must register generic templates before lowering non-generic bodies
+// like `main`.
+
+import "../../libs/io";
+
+let main = () -> Int {
+    // `apply` and `pick` are both defined below main.
+    print("apply(dbl, 21) = % (expect 42)\n", apply(dbl, 21));
+    print("apply(neg, 5)  = % (expect -5)\n", apply(neg, 5));
+    print("pick(7, 9)     = % (expect 9)\n", pick(7, 9));
+    0
+};
+
+let dbl = (x: Int) -> Int { x * 2 };
+let neg = (x: Int) -> Int { 0 - x };
+
+// Generic higher-order function: `$F`/`$U` are inferred from the passed fn.
+let apply = (f: ($F) -> $U, arg: F) -> U {
+    f(arg)
+};
+
+// A plain generic function, also forward-referenced.
+let pick = <$T>(a: T, b: T) -> T {
+    if a > b { a } else { b }
+};

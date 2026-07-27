@@ -97,6 +97,33 @@ impl<'a> Cursor<'a> {
         }
     }
 
+    /// Reads exactly two hex digits for a `\xNN` escape (the `\x` must already
+    /// be consumed) and returns the byte value. `esc_start` is the position of
+    /// the escape (for error spans).
+    fn read_two_hex(&mut self, esc_start: Position) -> Result<u8, Error> {
+        let mut value: u32 = 0;
+        let mut count = 0;
+        while count < 2 {
+            match self.peek().and_then(|c| c.to_digit(16)) {
+                Some(digit) => {
+                    value = value * 16 + digit;
+                    self.bump();
+                    count += 1;
+                }
+                None => {
+                    return Err(Error {
+                        kind: ErrorKind::InvalidHexEscape,
+                        span: Span {
+                            start: esc_start,
+                            end: self.position(),
+                        },
+                    });
+                }
+            }
+        }
+        Ok(value as u8)
+    }
+
     pub fn take_while<F>(&mut self, mut predicate: F) -> &'a str
     where
         F: FnMut(char) -> bool,
@@ -315,36 +342,42 @@ impl<'a> Cursor<'a> {
             Some('\\') => {
                 self.bump();
                 let esc_start = self.position();
-                let b = match self.peek() {
-                    Some('n') => b'\n',
-                    Some('t') => b'\t',
-                    Some('r') => b'\r',
-                    Some('0') => 0u8,
-                    Some('\\') => b'\\',
-                    Some('\'') => b'\'',
-                    Some('"') => b'"',
-                    Some(other) => {
-                        self.bump();
-                        return Err(Error {
-                            kind: ErrorKind::InvalidEscape(other),
-                            span: Span {
-                                start: esc_start,
-                                end: self.position(),
-                            },
-                        });
-                    }
-                    None => {
-                        return Err(Error {
-                            kind: ErrorKind::UnterminatedChar,
-                            span: Span {
-                                start,
-                                end: self.position(),
-                            },
-                        });
-                    }
-                };
-                self.bump();
-                b
+                // Hex byte escape: `\xNN`.
+                if self.peek() == Some('x') {
+                    self.bump();
+                    self.read_two_hex(esc_start)?
+                } else {
+                    let b = match self.peek() {
+                        Some('n') => b'\n',
+                        Some('t') => b'\t',
+                        Some('r') => b'\r',
+                        Some('0') => 0u8,
+                        Some('\\') => b'\\',
+                        Some('\'') => b'\'',
+                        Some('"') => b'"',
+                        Some(other) => {
+                            self.bump();
+                            return Err(Error {
+                                kind: ErrorKind::InvalidEscape(other),
+                                span: Span {
+                                    start: esc_start,
+                                    end: self.position(),
+                                },
+                            });
+                        }
+                        None => {
+                            return Err(Error {
+                                kind: ErrorKind::UnterminatedChar,
+                                span: Span {
+                                    start,
+                                    end: self.position(),
+                                },
+                            });
+                        }
+                    };
+                    self.bump();
+                    b
+                }
             }
             Some(ch) => {
                 let mut buf = [0u8; 4];
@@ -410,35 +443,44 @@ impl<'a> Cursor<'a> {
                 Some('\\') => {
                     self.bump();
                     let esc_start = self.position();
-                    let ch = match self.peek() {
-                        Some('n') => '\n',
-                        Some('t') => '\t',
-                        Some('r') => '\r',
-                        Some('0') => '\0',
-                        Some('\\') => '\\',
-                        Some('"') => '"',
-                        Some(other) => {
-                            self.bump();
-                            return Err(Error {
-                                kind: ErrorKind::InvalidEscape(other),
-                                span: Span {
-                                    start: esc_start,
-                                    end: self.position(),
-                                },
-                            });
-                        }
-                        None => {
-                            return Err(Error {
-                                kind: ErrorKind::UnterminatedString,
-                                span: Span {
-                                    start,
-                                    end: self.position(),
-                                },
-                            });
-                        }
-                    };
-                    self.bump();
-                    s.push(ch);
+                    // Hex byte escape: `\xNN`. Values < 0x80 emit one byte; a
+                    // string is UTF-8, so higher values encode as the UTF-8 of
+                    // that code point (consistent with non-ASCII source chars).
+                    if self.peek() == Some('x') {
+                        self.bump();
+                        let byte = self.read_two_hex(esc_start)?;
+                        s.push(byte as char);
+                    } else {
+                        let ch = match self.peek() {
+                            Some('n') => '\n',
+                            Some('t') => '\t',
+                            Some('r') => '\r',
+                            Some('0') => '\0',
+                            Some('\\') => '\\',
+                            Some('"') => '"',
+                            Some(other) => {
+                                self.bump();
+                                return Err(Error {
+                                    kind: ErrorKind::InvalidEscape(other),
+                                    span: Span {
+                                        start: esc_start,
+                                        end: self.position(),
+                                    },
+                                });
+                            }
+                            None => {
+                                return Err(Error {
+                                    kind: ErrorKind::UnterminatedString,
+                                    span: Span {
+                                        start,
+                                        end: self.position(),
+                                    },
+                                });
+                            }
+                        };
+                        self.bump();
+                        s.push(ch);
+                    }
                 }
                 Some(ch) => {
                     self.bump();

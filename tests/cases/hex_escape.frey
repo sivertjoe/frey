@@ -1,0 +1,24 @@
+// Smoke test: `\xNN` hex byte escapes in char and string literals (e.g. the
+// `\x1b` ANSI escape). Assertions use code points so the golden output stays
+// free of raw control bytes.
+
+import "../../libs/io";
+
+let main = () -> Int {
+    // Char literals.
+    print("ESC  = % (expect 27)\n", '\x1b' as Int);
+    print("0x41 = % (expect 65)\n", '\x41' as Int);
+    print("0xff = % (expect 255)\n", '\xff' as Int);
+    print("0x00 = % (expect 0)\n", '\x00' as Int);
+
+    // String literal: "a<ESC>b" is three bytes, with byte 27 in the middle.
+    let s: *u8 = "a\x1bb";
+    let n = 0;
+    while s[n] != '\0' { n = n + 1; }
+    print("len   = % (expect 3)\n", n);
+    print("s[0]  = % (expect 97)\n", s[0] as Int);
+    print("s[1]  = % (expect 27)\n", s[1] as Int);
+    print("s[2]  = % (expect 98)\n", s[2] as Int);
+
+    0
+};

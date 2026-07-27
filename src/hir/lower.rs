@@ -452,14 +452,41 @@ impl Lower {
         // since they're already recorded in self.structs. Generic functions
         // are detected after lowering and routed into the templates registry
         // instead of being emitted as declarations.
-        let mut decls = Vec::new();
+        //
+        // Order matters so forward references resolve. Generic functions are
+        // lowered *before* non-generic bodies (e.g. `main`), so a call to a
+        // generic function declared *after* its call site still finds the
+        // template and specializes (otherwise the callee's TypeVars leak to
+        // the call and mismatch). But a generic body may reference externs or
+        // top-level consts (e.g. `snprintf`, `_INIT_CAP_`), which — unlike
+        // functions — aren't pre-registered in pass 3, so those must be
+        // lowered first. Final order: prelude (externs/consts) → generic
+        // functions → other (non-generic) functions.
+        let mut prelude_decls = Vec::new();
+        let mut generic_fn_decls = Vec::new();
+        let mut other_decls = Vec::new();
         for decl in p.declarations {
-            if matches!(
-                decl.value.as_ref().map(|v| &v.kind),
-                Some(ast::ExprKind::StructDef { .. } | ast::ExprKind::EnumDef { .. })
-            ) {
-                continue;
+            match decl.value.as_ref().map(|v| &v.kind) {
+                Some(ast::ExprKind::StructDef { .. } | ast::ExprKind::EnumDef { .. }) => continue,
+                Some(ast::ExprKind::Function { .. }) => {
+                    if self.is_generic_fn_decl(&decl) {
+                        generic_fn_decls.push(decl);
+                    } else {
+                        other_decls.push(decl);
+                    }
+                }
+                // Externs and value/const bindings — lowered first so generic
+                // bodies can reference them by name.
+                _ => prelude_decls.push(decl),
             }
+        }
+
+        let mut decls = Vec::new();
+        for decl in prelude_decls
+            .into_iter()
+            .chain(generic_fn_decls)
+            .chain(other_decls)
+        {
             let is_comptime = decl.comptime;
             self.in_comptime = is_comptime;
             let lowered = self.lower_declaration(decl)?;
@@ -492,6 +519,20 @@ impl Lower {
             structs: std::mem::take(&mut self.structs),
             enums: std::mem::take(&mut self.enums),
         })
+    }
+
+    /// Whether an AST function declaration is generic, decided from its
+    /// pre-registered signature (matches `register_if_generic_template`'s
+    /// post-lowering check). Used in pass 4 to lower generic templates before
+    /// the non-generic bodies that may call them.
+    fn is_generic_fn_decl(&self, decl: &ast::Declaration) -> bool {
+        self.fn_id_by_node
+            .get(&decl.id)
+            .copied()
+            .and_then(|id| self.pending_fn_sigs.get(&id))
+            .is_some_and(|sig| {
+                sig.param_tys.iter().any(ty_has_typevars) || ty_has_typevars(&sig.return_ty)
+            })
     }
 
     /// If `decl` is a function whose signature contains a TypeVar, move it
