@@ -121,13 +121,19 @@ impl Loader {
     }
 }
 
-/// Resolves `import "x"` relative to the importing file's directory, appending
-/// the `.frey` extension unless it's already there.
+/// Resolves `libs/*` imports relative to the Frey standard library.
+/// All other imports are relative to the importing file's directory.
+/// Appends the `.frey` extension unless already present.
 fn resolve_import_path(dir: &Path, path: &str) -> PathBuf {
     let with_ext = if path.ends_with(".frey") {
         path.to_string()
     } else {
         format!("{path}.frey")
     };
-    dir.join(with_ext)
+
+    if with_ext.starts_with("libs/") {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join(with_ext)
+    } else {
+        dir.join(with_ext)
+    }
 }

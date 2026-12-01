@@ -107,6 +107,33 @@ let count = <$T>(it: Iter<T>) -> Int {
     n
 };
 
+let mul_values = <$T>(a: T, b: T) -> T {
+    a * b
+};
+
+let mul = <$T>(it: Iter<T>) -> Option<T> {
+    let result: Option<T> = None;
+
+    match (it.next)() {
+        Some(first) -> {
+            let total: T = first;
+            let done = 0;
+
+            while done == 0 {
+                match (it.next)() {
+                    Some(v) -> { total = total * v; },
+                    None    -> { done = 1; },
+                };
+            }
+
+            result = Some(total);
+        },
+        None -> {},
+    };
+
+    result
+};
+
 let sum = (it: Iter<$T>) -> T {
     let total: T;
     let done = 0;
@@ -129,4 +156,141 @@ let fold = <$T, $A>(it: Iter<T>, init: A, f: (A, T) -> A) -> A {
         };
     }
     acc
+};
+
+// ===========================================================================
+// Sorting
+// ===========================================================================
+
+let quicksort = <$T, $K>(
+    buf: *T,
+    lo: Int,
+    hi: Int,
+    key: (T) -> K
+) {
+    if lo >= hi {
+        return;
+    }
+
+    let pivot = key(buf[lo + (hi - lo) / 2]);
+    let i = lo;
+    let j = hi;
+
+    while i <= j {
+        while key(buf[i]) < pivot {
+            i = i + 1;
+        }
+
+        while key(buf[j]) > pivot {
+            j = j - 1;
+        }
+
+        if i <= j {
+            let tmp = buf[i];
+            buf[i] = buf[j];
+            buf[j] = tmp;
+
+            i = i + 1;
+            j = j - 1;
+        }
+    }
+
+    if lo < j {
+        quicksort(buf, lo, j, key);
+    }
+
+    if i < hi {
+        quicksort(buf, i, hi, key);
+    }
+};
+
+let sort_by_key = <$T, $K>(
+    inner: Iter<T>,
+    key: (T) -> K
+) -> Iter<T> {
+    let cap = 16;
+    let len = 0;
+    let buf = alloc<T>(cap);
+
+    let done = 0;
+    while done == 0 {
+        match (inner.next)() {
+            Some(v) -> {
+                if len == cap {
+                    cap = cap * 2;
+                    buf = realloc<T>(buf, cap);
+                }
+
+                buf[len] = v;
+                len = len + 1;
+            },
+            None -> { done = 1; },
+        };
+    }
+
+    if len > 1 {
+        quicksort(buf, 0, len - 1, key);
+    }
+
+    let cur = 0;
+
+    Iter<T> {
+        next: { : {
+            let r: Option<T> = None;
+
+            if cur < len {
+                r = Some(buf[cur]);
+                cur = cur + 1;
+            }
+
+            if cur == len && buf != null {
+                free(buf);
+                buf = null;
+            }
+
+            r
+        }},
+    }
+};
+
+let reverse = <$T>(inner: Iter<T>) -> Iter<T> {
+    let cap = 16;
+    let len = 0;
+    let buf = alloc<T>(cap);
+
+    let done = 0;
+    while done == 0 {
+        match (inner.next)() {
+            Some(v) -> {
+                if len == cap {
+                    cap = cap * 2;
+                    buf = realloc<T>(buf, cap);
+                }
+
+                buf[len] = v;
+                len = len + 1;
+            },
+            None -> { done = 1; },
+        };
+    }
+
+    let cur = len;
+
+    Iter<T> {
+        next: { : {
+            let r: Option<T> = None;
+
+            if cur > 0 {
+                cur = cur - 1;
+                r = Some(buf[cur]);
+            }
+
+            if cur == 0 && buf != null {
+                free(buf);
+                buf = null;
+            }
+
+            r
+        }},
+    }
 };
